@@ -9,6 +9,9 @@ partial class MainWindow {
         public TestRange this[string first,string last]{get{return this;}}
     }
     public void TestSelection(){
+        var scopeLabel=Controls.OfType<System.Windows.Forms.Label>().Single(l=>l.Text=="Plot scope");
+        if(scopeLabel.Right>=batch.Left || exclude.Right>=excludeRows.Left || !excludeRows.Bounds.Contains(excludeRows.Left,exclude.Top))
+            throw new Exception("Plot scope or exclusions overlap");
         names=new[]{"One","Two","Three","Four"};
         SelectSheets();
         for(int n=1;n<=4;n++)lots.Add(new Lot{Number=n,Status=n==2?"Error":n==3?"Incomplete":"Ready"});

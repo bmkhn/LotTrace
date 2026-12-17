@@ -11,8 +11,8 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.7.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.7.0-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.7.1.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.7.1-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
@@ -103,18 +103,18 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.7.0 Beta";
+        Text="LotTrace   |   v0.7.1 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.7.0 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.7.1 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
-        books=Drop(20,89,519);
-        TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",555,58,222,true).ForeColor=accent;
-        exclude=Add(new TextBox{BackColor=field,ForeColor=ink,MaxLength=0},555,89,208,26,true);
+        books=Drop(20,89,432);
+        TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",468,58,283,true).ForeColor=accent;
+        exclude=Add(new TextBox{BackColor=field,ForeColor=ink,MaxLength=0},468,89,149,26,true);
         exclude.TextChanged+=delegate{ApplyExclusions();};
         books.DropDown+=delegate{RefreshDropdown();};
         books.SelectedIndexChanged+=async delegate{if(!busy && !listing) await LoadBook();};
@@ -160,13 +160,13 @@ partial class MainWindow:Form {
             startAt.Value=next.Number;
             Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Connect to AutoCAD first."));
         });
-        TextAt("Plot scope",555,244,98);
+        TextAt("Plot scope",555,244,86);
         batch=Drop(651,244,115,"1","10","50","100","All","Selected");
         batch.SelectedIndex=4;
         plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
         pause=Btn("Pause",20,284,90,delegate{TogglePause();},false,false);
         stop=Btn("Stop",120,284,90,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
-        excludeRows=Btn("Exclude selected",221,284,182,delegate{
+        excludeRows=Btn("Exclude selected",625,85,138,delegate{
             var chosenRows=Highlighted();
             if(chosenRows.Count==0){Info("Select rows with Ctrl or Shift first.");return;}
             var updated=new HashSet<int>(exclusions);
@@ -174,8 +174,8 @@ partial class MainWindow:Form {
             else updated.UnionWith(chosenRows);
             exclude.Text=String.Join(", ",updated.OrderBy(i=>i));
         });
-        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},418,286,181,29,true);
-        colors=Drop(608,287,154,"Green","Red","Yellow","Cyan","Blue","Magenta");
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},230,286,181,29,true);
+        colors=Drop(420,287,112,"Green","Red","Yellow","Cyan","Blue","Magenta");
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
