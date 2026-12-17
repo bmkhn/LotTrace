@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="148" viewBox="0 0 600 148" role="img" aria-label="LotTrace">
+  <rect width="600" height="148" rx="18" fill="#1c2530"/>
+  <g transform="translate(22 10)">
+    <path d="M32 34L108 22 92 94 16 106Z" stroke="#00a6ff" stroke-width="8" fill="none"/>
+    <path fill="#fff" d="M24 26h16v16H24zM100 14h16v16h-16zM8 98h16v16H8z"/>
+    <path fill="#ffbb00" d="M83 85h18v18H83z"/>
+  </g>
+  <g transform="translate(164 39)" fill="#fff" fill-rule="evenodd">
+    <path d="M0 0h14v57h33v13H0z"/>
+    <path d="M52 29l10-10h32l10 10v31L94 70H62L52 60zm14 5v21l3 3h18l3-3V34l-3-3H69z"/>
+    <path d="M116 5h14v14h14v12h-14v24l3 3h11v12h-19l-9-9V31h-7V19h7z"/>
+    <path d="M145 0h60v13h-23v57h-14V13h-23z"/>
+    <path d="M205 19h13v7l7-7h16v13h-17l-5 5v33h-14z"/>
+    <path d="M248 19h38l10 10v41h-13v-5l-5 5h-25l-9-9V46l9-9h29v-4l-3-3h-31zm10 31v7l2 2h18l4-4v-7h-22z"/>
+    <path d="M305 29l10-10h36v12h-29l-3 3v21l3 3h29v12h-36l-10-10z"/>
+    <path d="M358 29l10-10h31l10 10v21h-37v6l3 3h33v11h-40l-10-10zm14 4v7h24v-7l-3-3h-18z"/>
+  </g>
+</svg>

@@ -1,0 +1,14 @@
+*.exe
+*.pdb
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.dwg
+*.dxf
+*.bak
+*.log
+.vs/
+bin/
+obj/
+Thumbs.db
