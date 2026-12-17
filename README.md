@@ -40,9 +40,9 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 
 ## Drawing options
 
-- **Join & group each lot** is on by default. LotTrace checks the new boundary edges against the worksheet, joins separate sides into a single outline, and groups it with all new Model space objects from that TRY operation. An existing single outline needs no JOIN. If the sides occupy different layers or the result is ambiguous, plotting stops for review. Turn on group selection in AutoCAD to select the entire lot together.
+- **Join boundary lines** is on by default. LotTrace verifies the new sides against the worksheet and uses AutoCAD JOIN to form one outline. Labels, corner markers and other annotations remain independent. Existing single outlines are left intact. If layers differ or the result is ambiguous, LotTrace stops for review. Turn this option off to retain separate sides.
 - **Highlight timberland** is off by default and works independently. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
-- Test with one lot first. Keep the drawing idle until the run finishes. A failed joining or grouping step may leave geometry in the drawing. Inspect it before retrying.
+- Test with one lot first. Keep the drawing idle until the run finishes. A failed JOIN may leave geometry in the drawing. Inspect it before retrying.
 
 ## Recovery
 

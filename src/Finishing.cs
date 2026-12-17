@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 sealed class PlotOptions {
-    public bool Group=true;
+    public bool Join=true;
     // Zero leaves GE-Survey colors unchanged.
     public int TimberColor;
 }
@@ -70,9 +70,10 @@ partial class Cad {
         var annotations=before.All.Except(before.Boundary).Select(Handle).ToArray();
         string[] handles=before.Boundary.Select(Handle).ToArray();
         // Build an explicit selection of just the matching sides, even when adjacent lots share edges.
+        // Request the interactive multi-object JOIN prompt and supply the full selection in one call.
         string expression="((lambda (/ ltset) (setq ltset (ssadd)) "+
             String.Join(" ",handles.Select(h=>"(ssadd (handent \""+h+"\") ltset)"))+
-            " (if (= (sslength ltset) "+handles.Length+") (command \"_.JOIN\" ltset \"\")) (princ)))\r";
+            " (if (= (sslength ltset) "+handles.Length+") (progn (initcommandversion) (command-s \"_.JOIN\" ltset \"\"))) (princ)))\r";
         doc.SendCommand(expression);
         int expected=count+annotations.Length+1;
         var timer=Stopwatch.StartNew();
@@ -87,13 +88,13 @@ partial class Cad {
                 return result;
             }catch(COMException e){if(!Busy(e))throw;}
         }
-        throw new Exception("JOIN did not produce a single boundary. Inspect F2 and the drawing.");
+        throw new Exception("JOIN did not produce a single boundary. Inspect F2 and the drawing before retrying.");
     }
 
     void FinishLot(Lot lot,Batch batch,PlotOptions options){
         if(!Idle() || doc.ModelSpace.Count!=count+batch.All.Count)throw new Exception("Drawing changed before finishing.");
         string details=lot.Corners+" XY boundaries verified";
-        if(options.Group && batch.Boundary.Count>1){
+        if(options.Join && batch.Boundary.Count>1){
             batch=Join(lot,batch);
             details+=" | Joined";
         }
@@ -106,18 +107,6 @@ partial class Cad {
                 side.TrueColor=color;
             }
             details+=" | Timberland";
-        }
-        if(options.Group){
-            string name="LOT_"+lot.Id+"_"+Handle(batch.Boundary[0]);
-            dynamic group=doc.Groups.Add(name);
-            // ActiveX expects SAFEARRAY(IDispatch), not SAFEARRAY(VARIANT).
-            if(Marshal.IsComObject((object)group)){
-                var members=batch.All.Select(o=>new DispatchWrapper(o)).ToArray();
-                ((object)group).GetType().InvokeMember("AppendItems",System.Reflection.BindingFlags.InvokeMethod,
-                    null,(object)group,new object[]{members});
-            }else group.AppendItems(batch.All.ToArray());
-            if(group.Count!=batch.All.Count)throw new Exception("Incomplete group "+name+". Inspect AutoCAD.");
-            details+=" | "+name;
         }
         count=expected;
         lot.Set("Plotted",details);

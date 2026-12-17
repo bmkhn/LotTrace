@@ -11,15 +11,15 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.6.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.6.0-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.6.1.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.6.1-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
         panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
         accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
     ComboBox books,mode,batch,colors;
-    CheckBox groupLots,timber;
+    CheckBox joinLines,timber;
     bool listing;
     Button connect;
     string ConnectedText {get{return "Connected  /  AutoCAD "+cad.Version;}}
@@ -98,14 +98,14 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.6.0 Beta";
+        Text="LotTrace   |   v0.6.1 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.6.0 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.6.1 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
         books=Drop(20,89,745);
         books.DropDown+=delegate{RefreshDropdown();};
@@ -158,8 +158,8 @@ partial class MainWindow:Form {
         plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
         pause=Btn("Pause",20,284,90,delegate{TogglePause();},false,false);
         stop=Btn("Stop",120,284,90,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
-        groupLots=Add(new CheckBox{Text="Join && group each lot",Checked=true,BackColor=Color.FromArgb(44,53,67)},221,286,190,29,true);
-        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=groupLots.BackColor},418,286,181,29,true);
+        joinLines=Add(new CheckBox{Text="Join boundary lines",Checked=true,BackColor=Color.FromArgb(44,53,67)},221,286,190,29,true);
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=joinLines.BackColor},418,286,181,29,true);
         colors=Drop(608,287,154,"Green","Red","Yellow","Cyan","Blue","Magenta");
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
@@ -339,7 +339,7 @@ partial class MainWindow:Form {
         await ProcessQueue(send,queue,total);
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total){
-        var options=new PlotOptions{Group=groupLots.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
+        var options=new PlotOptions{Join=joinLines.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
         int done=0;
