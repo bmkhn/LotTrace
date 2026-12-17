@@ -65,7 +65,7 @@ class ExcelSource {
         dynamic used=sheet.UsedRange;
         int rows=Math.Max(25,(int)used.Row+(int)used.Rows.Count-1);
         int cols=Math.Max(3,(int)used.Column+(int)used.Columns.Count-1);
-        if((long)rows*cols>2000000) return lot.Set("Skipped","Used range exceeds 2 million cells. Check excess formatting.");
+        if((long)rows*cols>2000000) return lot.Set("Error","Used range exceeds 2 million cells. Check excess formatting.");
         object[,] data=sheet.Range["A1",Lot.Column(cols)+rows].Value2;
         return lot.Read((r,c)=>data[r,c],rows,cols);
     }
@@ -148,7 +148,7 @@ partial class Cad {
         if(doc.ModelSpace.Count!=count) throw new Exception("Object count changed. Inspect the drawing before continuing.");
     }
     public void Plot(Lot lot,Func<bool> stopping=null,PlotOptions options=null){
-        if(Submitted.Contains(lot.Id)){lot.Set("Skipped","Duplicate in this run");return;}
+        if(Submitted.Contains(lot.Id)){lot.Set("Error","Duplicate in this run");return;}
         string command=lot.Command();
         Check();
         if(stopping!=null && stopping())return;

@@ -1,13 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
-using System.Threading;
 
 sealed class PlotOptions {
-    public bool Join=true;
     // Zero leaves GE-Survey colors unchanged.
     public int TimberColor;
 }
@@ -58,48 +52,9 @@ partial class Cad {
         return batch;
     }
 
-    static string Handle(object entity){
-        string h=((dynamic)entity).Handle;
-        if(!Regex.IsMatch(h,@"\A[0-9a-fA-F]+\z"))throw new Exception("Unexpected entity handle.");
-        return h;
-    }
-    Batch Join(Lot lot,Batch before){
-        string layer=((dynamic)before.Boundary[0]).Layer;
-        if(before.Boundary.Any(o=>!String.Equals(layer,(string)((dynamic)o).Layer,StringComparison.OrdinalIgnoreCase)))
-            throw new Exception("Boundary layers differ. JOIN stopped to preserve layers.");
-        var annotations=before.All.Except(before.Boundary).Select(Handle).ToArray();
-        string[] handles=before.Boundary.Select(Handle).ToArray();
-        // Build an explicit selection of just the matching sides, even when adjacent lots share edges.
-        // Request the interactive multi-object JOIN prompt and supply the full selection in one call.
-        string expression="((lambda (/ ltset) (setq ltset (ssadd)) "+
-            String.Join(" ",handles.Select(h=>"(ssadd (handent \""+h+"\") ltset)"))+
-            " (if (= (sslength ltset) "+handles.Length+") (progn (initcommandversion) (command-s \"_.JOIN\" ltset \"\"))) (princ)))\r";
-        doc.SendCommand(expression);
-        int expected=count+annotations.Length+1;
-        var timer=Stopwatch.StartNew();
-        while(timer.ElapsedMilliseconds<8000){
-            Thread.Sleep(100);
-            try{
-                if(!Idle() || doc.ModelSpace.Count!=expected)continue;
-                var result=ReadBatch(lot,expected);
-                result.Validate(lot);
-                if(result.Boundary.Count!=1 || !new HashSet<string>(annotations).SetEquals(result.All.Except(result.Boundary).Select(Handle)))
-                    throw new Exception("Unexpected entities after JOIN. Check the lot.");
-                return result;
-            }catch(COMException e){if(!Busy(e))throw;}
-        }
-        throw new Exception("JOIN did not produce a single boundary. Inspect F2 and the drawing before retrying.");
-    }
-
     void FinishLot(Lot lot,Batch batch,PlotOptions options){
         if(!Idle() || doc.ModelSpace.Count!=count+batch.All.Count)throw new Exception("Drawing changed before finishing.");
         string details=lot.Corners+" XY boundaries verified";
-        if(options.Join && batch.Boundary.Count>1){
-            batch=Join(lot,batch);
-            details+=" | Joined";
-        }
-        int expected=count+batch.All.Count;
-        if(!Idle() || doc.ModelSpace.Count!=expected)throw new Exception("Drawing changed during finishing.");
         if(lot.Timberland && options.TimberColor>0){
             foreach(dynamic side in batch.Boundary){
                 dynamic color=side.TrueColor;
@@ -108,7 +63,7 @@ partial class Cad {
             }
             details+=" | Timberland";
         }
-        count=expected;
+        count+=batch.All.Count;
         lot.Set("Plotted",details);
     }
 }

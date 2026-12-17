@@ -4,7 +4,7 @@
 
 ## Build and run
 
-Use 64-bit Windows with .NET Framework 4.8, desktop Excel, and a running AutoCAD installation that exposes Windows COM automation. LotTrace discovers registered AutoCAD versions and displays the connected version. GE-Survey must accept the sequence `TRY`, numeric lot ID, Easting/Northing pairs, then `C`. Joining separate boundary lines requires AutoLISP and the AutoCAD JOIN command. A matching command name alone does not guarantee the same prompts or output.
+Use 64-bit Windows with .NET Framework 4.8, desktop Excel, and a running AutoCAD installation that exposes Windows COM automation. LotTrace discovers registered AutoCAD versions and displays the connected version. GE-Survey must accept the sequence `TRY`, numeric lot ID, Easting/Northing pairs, then `C`. A matching command name alone does not guarantee the same prompts or output.
 
 Open Windows PowerShell in the repository folder.
 
@@ -28,21 +28,28 @@ Each worksheet represents one lot. The scanner expects the following layout.
 | First nonblank cell below that header | Same lot identifier as C7 |
 | Next consecutive rows in that column | One Easting,Northing pair per row, for example `100.25,200.75` |
 
-Use decimal points. The scanner accepts calculated text values. Omit a repeated first point. An optional closing C is fine. LotTrace supplies the closing command. Blank coordinates, repeated points, unexpected trailing entries and duplicate lot IDs within a selection are reported under **Skipped**.
+Use decimal points. The scanner accepts calculated text values. Omit a repeated first point. An optional closing C is fine. LotTrace supplies the closing command. LotTrace reads the column beneath the **Remarks** heading, wherever it appears.
+
+## Review and exclude lots
+
+- **All** shows every scanned worksheet, including excluded rows. Only eligible rows can be plotted.
+- **Error** shows lots with an error or errors marker in Remarks (case-insensitive), other validation failures such as duplicates or malformed values, and unverified submissions. A Remarks error takes priority over missing coordinates.
+- **Incomplete** shows missing corner counts, missing or partial coordinate pairs, and missing required plotting data. Neither review tab can submit a lot. Export CSV saves the current view.
+- **Exclude sheets** takes worksheet positions, e.g. `1, 3-5, 22`. You can also Ctrl-click or Shift-click rows in All and choose **Exclude selected**. Select excluded rows and click **Include selected** to restore them. Exclusions apply to all plot scopes and reset when you load a workbook. They do not change Excel or remove existing geometry.
 
 ## Plot a batch
 
 1. Use **Open workbook** for an XLS, XLSX or XLSM file, or expand the workbook dropdown to refresh the visible workbooks in the connected Excel instance. New files open read-only with VBA and automatic link updates disabled. Recalculate before scanning.
-2. Choose **All worksheets** or **Range**, then **Scan & validate**. Positions start at 1 and include hidden worksheets. Export the full list or switch to **Skipped** for a separate CSV.
+2. Choose **All worksheets** or **Range**, then **Scan & validate**. Positions start at 1 and include hidden worksheets.
 3. Activate the target drawing in Model space with World UCS and GE-Survey loaded. Click **Connect to AutoCAD**. LotTrace selects the active drawing tab in that session. Confirm its name. If you switch drawings, reconnect before plotting.
-4. Set **Start at sheet** and **Lots per run**. Double-click a valid row to select just that lot. Previously plotted lots can be submitted again. Remove unwanted geometry yourself before replotting.
+4. Set **Start at sheet** and **Plot scope**. Choose **Selected** to plot just the eligible rows highlighted in **All**, in worksheet order, ignoring the start position. Use Ctrl-click or Shift-click to select multiple rows. Double-click a valid row to select just that lot. Previously plotted lots can be submitted again. Remove unwanted geometry yourself before replotting.
 5. Click **Start plotting**. LotTrace leaves the view at its current zoom. **Pause** keeps the queue. **Stop** finishes any submitted lot and ends the run. Review the result and save the drawing manually.
 
 ## Drawing options
 
-- **Join boundary lines** is on by default. LotTrace verifies the new sides against the worksheet and uses AutoCAD JOIN to form one outline. Labels, corner markers and other annotations remain independent. Existing single outlines are left intact. If layers differ or the result is ambiguous, LotTrace stops for review. Turn this option off to retain separate sides.
+- LotTrace checks the boundary edges against the worksheet and leaves the original GE-Survey entities and handles intact. It does not merge or replace objects.
 - **Highlight timberland** is off by default and works independently. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
-- Test with one lot first. Keep the drawing idle until the run finishes. A failed JOIN may leave geometry in the drawing. Inspect it before retrying.
+- Test with one lot first. Keep the drawing idle until the run finishes. An interrupted command may leave geometry in the drawing. Inspect it before retrying.
 
 ## Recovery
 

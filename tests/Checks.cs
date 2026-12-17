@@ -8,6 +8,25 @@ partial class MainWindow {
         public object[,] Value2;
         public TestRange this[string first,string last]{get{return this;}}
     }
+    public void TestSelection(){
+        names=new[]{"One","Two","Three","Four"};
+        SelectSheets();
+        for(int n=1;n<=4;n++)lots.Add(new Lot{Number=n,Status=n==2?"Error":n==3?"Incomplete":"Ready"});
+        scanned=readyToPlot=true;
+        Totals();Lock(false);
+        grid.ClearSelection();batch.SelectedIndex=5;
+        if(plot.Enabled)throw new Exception("Unexpected initial selection");
+        grid.Rows[0].Selected=true;grid.Rows[3].Selected=true;
+        exclude.Text="4";
+        if(!plot.Enabled || !lots[3].Excluded || !plot.Text.Contains("(1)"))throw new Exception("Selected mode count");
+        exclude.Text="9";
+        if(plot.Enabled || scan.Enabled)throw new Exception("Invalid exclusion did not block");
+        exclude.Clear();ShowRows("Error");
+        if(plot.Enabled || visibleRows.Single().Number!=2)throw new Exception("Error tab");
+        ShowRows("Incomplete");
+        if(visibleRows.Single().Number!=3)throw new Exception("Incomplete tab");
+        Console.WriteLine("PASS selected rows, exclusion controls and review tabs");
+    }
     public void TestRecovery(object[,] data){
         var fake=new Checks.Fake();
         cad.Attach(fake);
@@ -41,6 +60,18 @@ partial class MainWindow {
             !fake.Commands[1].StartsWith("TRY\r282\r"))throw new Exception("Recovery failed: "+status.Text);
         work.GetAwaiter().GetResult();
         Console.WriteLine("PASS busy after 81, Resume at 82, no rescan or duplicate");
+        var changed=((TestRange)((dynamic)sheets[81]).Range).Value2;
+        changed[38,22]="Remarks";
+        changed[42,22]="ERROR";
+        var review=ProcessQueue(true,lots.Take(1).ToList(),1);
+        while(!review.IsCompleted && clock.ElapsedMilliseconds<15000){
+            System.Windows.Forms.Application.DoEvents();
+            System.Threading.Thread.Sleep(10);
+        }
+        if(!review.IsCompleted || lots[0].Status!="Error" || fake.Commands.Count!=2)
+            throw new Exception("Late error remark was not skipped");
+        review.GetAwaiter().GetResult();
+        Console.WriteLine("PASS error added after scan prevents submission");
     }
 }
 class Checks {
@@ -52,7 +83,7 @@ class Checks {
         public object GetVariable(string name){if(name=="CMDNAMES")return "";return name=="CMDACTIVE"?0:1;}
         public class Objects {
             readonly List<object> items=new List<object>();
-            public void RemoveFirstLot(){items.RemoveRange(0,3);}
+            public void RemoveFirstLot(){items.RemoveRange(0,6);}
             public void Remove(Entity e){items.Remove(e);}
             public void Add(object item){items.Add(item);}
             public object Item(int i){return items[i];}
@@ -70,8 +101,7 @@ class Checks {
             public double GetBulge(int i){return 0;}
         }
         int serial;
-        public int JoinCount;
-        public bool Prejoined;
+        public bool SingleOutline;
         public bool MixedLayers;
         List<Entity> sides=new List<Entity>();
         Entity New(string type){
@@ -83,12 +113,7 @@ class Checks {
             New("AcDbPolyline").Coordinates=sides.SelectMany(e=>e.StartPoint).ToArray();
         }
         public void SendCommand(string command){
-            if(command.Contains("_.JOIN")){
-                if(!command.Contains("(initcommandversion) (command-s") || sides.Count<3 || sides.Any(e=>!command.Contains("(handent \""+e.Handle+"\")")) ||
-                    command.Split(new[]{"handent"},StringSplitOptions.None).Length!=sides.Count+1)
-                    throw new Exception("Wrong JOIN selection");
-                JoinCount++;Merge();return;
-            }
+            if(!command.StartsWith("TRY\r"))throw new Exception("Unexpected command: "+command);
             sides.Clear();
             Commands.Add(command);
             var p=command.Split('\r').Skip(2).TakeWhile(v=>v!="C").Select(s=>s.Split(',').Select(n=>double.Parse(n,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
@@ -99,7 +124,7 @@ class Checks {
             New("AcDbText").Layer="Labels";
             if(MixedLayers)sides[0].Layer="Other";
             var tick=New("AcDbLine");tick.StartPoint=new[]{1.0,2.0};tick.EndPoint=new[]{1.0,3.0};
-            if(Prejoined)Merge();
+            if(SingleOutline)Merge();
         }
     }
     static void Assert(bool ok,string label){
@@ -138,7 +163,7 @@ class Checks {
             probe.Attach(occupied);
             Assert(probe.ObjectCount==1 && probe.Attached && probe.Target=="Test.dwg","existing model space accepted");
             var rows=Enumerable.Range(1,100).Select(i=>new Lot{Number=i,Status=i<=50?"Plotted":"Ready"}).ToList();
-            rows[54].Status="Skipped";
+            rows[54].Status="Incomplete";
             var run=new PlotRun();
             run.Bind(rows,occupied);
             foreach(var l in rows.Take(50))run.Record(l);
@@ -148,8 +173,20 @@ class Checks {
             run.Record(correction);
             Assert(correction.Number==42 && run.Verified==1 && run.Furthest==50,"single correction retains continuation");
             Assert(PlotRun.Queue(rows,run.Furthest+1,10).First().Number==51 && PlotRun.Queue(rows,51,10).Last().Number==61,"continue at 51, ten valid lots");
-            Assert(PlotRun.Skipped(rows).Single().Number==55,"separate skipped view");
+            Assert(PlotRun.Filter(rows,"Incomplete").Single().Number==55,"incomplete view");
             Assert(PlotRun.Queue(rows,1,int.MaxValue).Count==99,"all includes previous plots");
+            var excluded=Selection.Exclusions("1, 3-5, 4, 80",100);
+            Assert(excluded.SetEquals(new[]{1,3,4,5,80}),"exclude sheets and ranges");
+            bool invalid=false;
+            try{Selection.Exclusions("0-3",100);}catch(ArgumentException){invalid=true;}
+            Assert(invalid,"invalid exclusions blocked");
+            foreach(var row in rows)row.Excluded=excluded.Contains(row.Number);
+            rows[56].Status="Error";
+            Assert(PlotRun.Queue(rows,1,2).Select(l=>l.Number).SequenceEqual(new[]{2,6}),"skip exclusions before limit");
+            Assert(PlotRun.Queue(rows,80,int.MaxValue,new HashSet<int>{7,3,55,57,2,80}).Select(l=>l.Number)
+                .SequenceEqual(new[]{2,7}),"selected respects exclusions and validation, ignores start");
+            Assert(PlotRun.Queue(rows,1,10,new HashSet<int>()).Count==0,"empty selection never plots all");
+            Assert(PlotRun.Filter(rows,"Error").Single().Number==57 && rows[0].Csv().Contains("Excluded"),"review list and excluded CSV");
             Assert(Cad.ProgIds(new[]{"AutoCAD.Application.23","AutoCAD.Application.26.1","AutoCAD.Application.X"}).SequenceEqual(new[]{"AutoCAD.Application.26.1","AutoCAD.Application.23","AutoCAD.Application"}),"versioned registrations and generic fallback");
             var waiting=new Fake{IsQuiescent=false};
             bool blocked=false;
@@ -159,7 +196,18 @@ class Checks {
             var missing=Sample();
             missing[42,42]=",100";missing[45,42]=",";
             var incomplete=Read(missing);
-            Assert(incomplete.Status=="Skipped" && incomplete.Details.Contains("AP42") && incomplete.Csv().Contains("AP45"),"incomplete lot and CSV details");
+            Assert(incomplete.Status=="Incomplete" && incomplete.Details.Contains("AP42") && incomplete.Csv().Contains("AP45"),"incomplete lot and CSV details");
+            var remarks=Sample();
+            remarks[38,22]=" REMARKS ";
+            remarks[46,22]="Boundary ERROR found";
+            Assert(Read(remarks).Status=="Error" && Read(remarks).Details.Contains("V46"),"remarks error anywhere below header");
+            remarks[43,42]=null;
+            Assert(Read(remarks).Status=="Error","remarks error takes priority");
+            remarks[46,22]="";remarks[46,23]="error";
+            Assert(Read(remarks).Status=="Incomplete","only inspect remarks column");
+            var noCount=Sample();noCount[25,3]=null;
+            Assert(Read(noCount).Status=="Incomplete","missing corner count");
+            using(var view=new MainWindow())view.TestSelection();
             var valid=Read(data);
             foreach(var label in new[]{"Timberland"," TIMBER LAND ","timberland","TimberLand"}){
                 var timber=Sample();timber[8,3]=label;Assert(Read(timber).Timberland,label);
@@ -173,27 +221,25 @@ class Checks {
             Assert(valid.Command()=="TRY\r101\r100.25,100\r110,130\r140,135\r130,105\rC\r","exact TRY command");
             var damaged=(object[,])data.Clone();
             damaged[43,42]="3,5\rC";
-            Assert(Read(damaged).Status=="Skipped","embedded command rejected");
+            Assert(Read(damaged).Status=="Error","embedded command rejected");
             damaged[43,42]=null;
-            Assert(Read(damaged).Status=="Skipped","missing station");
+            Assert(Read(damaged).Status=="Incomplete","missing station");
             var cad=new Cad();var fake=new Fake();
             cad.Attach(fake);
             cad.Plot(valid,()=>true);
             Assert(valid.Status=="Ready" && fake.Commands.Count==0,"stop before submission");
             cad.Plot(valid);cad.Plot(Read(data));
             Assert(valid.Status=="Plotted" && fake.Commands.Count==1,"duplicate blocked");
-            Assert(fake.JoinCount==1 && ((Fake.Entity)fake.ModelSpace.Item(0)).ObjectName=="AcDbText" && ((Fake.Entity)fake.ModelSpace.Item(1)).ObjectName=="AcDbLine","JOIN leaves label and marker independent");
-            Assert(fake.ModelSpace.Count==3,"recount after JOIN");
+            Assert(fake.ModelSpace.Count==6 && Enumerable.Range(0,6).All(i=>((Fake.Entity)fake.ModelSpace.Item(i)).Handle==(i+1).ToString("X")),"boundary and annotation handles unchanged");
             fake.ModelSpace.RemoveFirstLot();
             cad.BeginRun();cad.Plot(Read(data));
-            Assert(fake.Commands.Count==2 && fake.JoinCount==2,"new run accepts corrected lot after manual deletion");
+            Assert(fake.Commands.Count==2,"new run accepts corrected lot after manual deletion");
             data[7,3]=data[41,42]="102";
             data[42,42]="99.5,100";
             data[8,3]="TIMBER LAND";
             var next=Read(data);cad.Plot(next,null,new PlotOptions{TimberColor=3});
-            Assert(((Fake.Entity)fake.ModelSpace.Item(5)).TrueColor.ColorIndex==3 &&
-                Enumerable.Range(0,5).All(i=>((Fake.Entity)fake.ModelSpace.Item(i)).TrueColor.ColorIndex==256),"only new timber boundary gets green");
-            Assert(fake.Commands.Count==3 && fake.JoinCount==3 && next.Status=="Plotted","second lot on same drawing");
+            Assert(Enumerable.Range(0,12).All(i=>((Fake.Entity)fake.ModelSpace.Item(i)).TrueColor.ColorIndex==(i>=6 && i<10?3:256)),"only new timber sides turn green");
+            Assert(fake.Commands.Count==3 && next.Status=="Plotted","second lot on same drawing");
             data[7,3]=data[41,42]="103";fake.Missing=true;
             var failed=Read(data);
             bool stopped=false;
@@ -201,29 +247,24 @@ class Checks {
             Assert(stopped && failed.Status=="Unverified","previous edges cannot mask missing edge");
             var separate=new Fake{Version="26.1"};
             cad.Attach(separate);
-            cad.Plot(Read(data),null,new PlotOptions{Join=false,TimberColor=6});
-            Assert(separate.JoinCount==0 && separate.ModelSpace.Count==6 &&
+            cad.Plot(Read(data),null,new PlotOptions{TimberColor=6});
+            Assert(separate.ModelSpace.Count==6 &&
                 Enumerable.Range(0,4).All(i=>((Fake.Entity)separate.ModelSpace.Item(i)).TrueColor.ColorIndex==6),
-                "other version, independent coloring without joining");
-            var closed=new Fake{Prejoined=true,Version="23.0"};
+                "other version, independent coloring without merging");
+            var closed=new Fake{SingleOutline=true,Version="23.0"};
             cad.Attach(closed);cad.Plot(Read(data));
-            Assert(closed.JoinCount==0 && closed.ModelSpace.Count==3 &&
-                ((Fake.Entity)closed.ModelSpace.Item(2)).TrueColor.ColorIndex==256,"prejoined outline, highlighting off");
+            Assert(closed.ModelSpace.Count==3 &&
+                ((Fake.Entity)closed.ModelSpace.Item(2)).TrueColor.ColorIndex==256,"existing outline, highlighting off");
             var five=Sample();
             five[25,3]=5;five[46,42]="116,98";five[47,42]="C";
             var pentagon=new Fake();
             cad.Attach(pentagon);
             var fiveLot=Read(five);
             cad.Plot(fiveLot);
-            Assert(pentagon.JoinCount==1 && fiveLot.Status=="Plotted" && pentagon.ModelSpace.Count==3 &&
-                ((Fake.Entity)pentagon.ModelSpace.Item(2)).Coordinates.Length==10,"five sides joined once, only boundary selected");
+            Assert(pentagon.Commands.Count==1 && fiveLot.Status=="Plotted" && pentagon.ModelSpace.Count==7,"five sides and annotations preserved");
             var mixed=new Fake{MixedLayers=true};
-            cad.Attach(mixed);
-            var unsafeLot=Read(data);
-            bool preserved=false;
-            try{cad.Plot(unsafeLot);}catch(Exception e){preserved=e.Message.Contains("layers differ");}
-            Assert(preserved && unsafeLot.Status=="Unverified" && mixed.JoinCount==0 &&
-                mixed.Commands.Count==1,"stop before joining different layers");
+            cad.Attach(mixed);cad.Plot(Read(data));
+            Assert(((Fake.Entity)mixed.ModelSpace.Item(0)).Layer=="Other" && mixed.Commands.Count==1,"original boundary layers preserved");
             using(var form=new MainWindow())Assert(form.Controls.Count>20,"form initialization");
             return 0;
         }catch(Exception e){Console.WriteLine(e);return 1;}

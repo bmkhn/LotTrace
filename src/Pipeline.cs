@@ -5,6 +5,19 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 public class Selection {
+    public static HashSet<int> Exclusions(string input,int count){
+        var result=new HashSet<int>();
+        if(String.IsNullOrWhiteSpace(input))return result;
+        foreach(var token in input.Split(',')){
+            var parts=token.Split('-');
+            int a,b;
+            if(parts.Length>2 || !int.TryParse(parts[0],out a) || !int.TryParse(parts.Last(),out b)
+                || a<1 || a>b || b>count)
+                throw new ArgumentException("Exclude by worksheet number from 1 to "+count+". Example: 1, 3-5");
+            for(int i=a;i<=b;i++)result.Add(i);
+        }
+        return result;
+    }
     public static int[] Range(int count,int first,int last){
         if(first<1 || last>count || first>last)
             throw new ArgumentException("Choose a range from 1 to "+count+" with From no higher than To.");
@@ -27,11 +40,12 @@ public class PlotRun {
         Verified++;
         Furthest=Math.Max(Furthest,lot.Number);
     }
-    public static List<Lot> Queue(IEnumerable<Lot> rows,int start,int limit){
-        return rows.Where(l=>l.Number>=start && (l.Status=="Ready" || l.Status=="Plotted")).Take(limit).ToList();
+    public static List<Lot> Queue(IEnumerable<Lot> rows,int start,int limit,ISet<int> selected=null){
+        return rows.Where(l=>l.Eligible && (selected==null?l.Number>=start:selected.Contains(l.Number)))
+            .Take(limit).ToList();
     }
-    public static List<Lot> Skipped(IEnumerable<Lot> rows){
-        return rows.Where(l=>l.Status=="Skipped").ToList();
+    public static List<Lot> Filter(List<Lot> rows,string tab){
+        return tab=="All"?rows:rows.Where(l=>l.Status==tab || (tab=="Error" && l.Status=="Unverified")).ToList();
     }
 }
 
@@ -42,6 +56,10 @@ public class Lot {
     public bool Timberland {get;private set;}
     public int Corners {get;set;}
     public string Status {get;set;}
+    public bool Excluded;
+    public bool Eligible {get{return !Excluded && (Status=="Ready" || Status=="Plotted");}}
+    public string DisplayStatus {get{return Excluded && Status=="Ready"?"Excluded":Status;}}
+    public string DisplayDetails {get{return (Excluded?"Excluded from plotting | ":"")+Details;}}
     public string Details {get;set;}
     public List<string> Pairs=new List<string>();
     public List<double[]> XY=new List<double[]>();
@@ -69,28 +87,47 @@ public class Lot {
         Timberland=Regex.IsMatch(Str(cell(8,3)),@"\Atimber\s*land\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         Id=Str(cell(7,3));
         int expected;
-        if(!int.TryParse(Str(cell(25,3)),out expected) || expected<3 || expected>rows)
-            return Set("Skipped","Invalid corner count at C25");
+        string cornerCount=Str(cell(25,3));
+        bool validCount=int.TryParse(cornerCount,out expected);
         Corners=expected;
         int header=0,col=0;
+        bool duplicate=false;
         for(int r=1;r<=rows;r++) for(int c=1;c<=cols;c++){
             var text=cell(r,c) as string;
-            if(text!=null && text.Trim().Equals("For Plotting",StringComparison.OrdinalIgnoreCase)){
-                if(header!=0) return Set("Skipped","Multiple For Plotting headers");
+            if(text==null)continue;
+            text=text.Trim().TrimEnd(':').TrimEnd();
+            if(text.Equals("Remarks",StringComparison.OrdinalIgnoreCase)){
+                for(int k=r+1;k<=rows;k++){
+                    var remark=Str(cell(k,c));
+                    if(Regex.IsMatch(remark,@"\berrors?\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
+                        return Set("Error","Remarks "+Column(c)+k+" marked error");
+                }
+            }
+            if(text.Equals("For Plotting",StringComparison.OrdinalIgnoreCase)){
+                if(header!=0)duplicate=true;
                 header=r;col=c;
             }
         }
-        if(header==0) return Set("Skipped","Missing For Plotting header");
+        if(duplicate)return Set("Error","Multiple For Plotting headers");
+        if(cornerCount=="" || (validCount && expected>=0 && expected<3))
+            return Set("Incomplete","Missing or insufficient corner count at C25");
+        if(expected<3)return Set("Error","Invalid corner count at C25");
+        if(expected>rows)return Set("Incomplete","Not enough rows for "+expected+" corners at C25");
+        if(header==0) return Set("Incomplete","Missing For Plotting header");
         int start=header+1;
         while(start<=rows && Str(cell(start,col))=="") start++;
         string addr=Column(col);
-        if(!Regex.IsMatch(Id,@"\A[0-9]+\z")) return Set("Skipped","Missing or nonnumeric lot ID at C7");
-        if(start>rows || Str(cell(start,col))!=Id) return Set("Skipped","Expected lot "+Id+" at "+addr+start+" matching C7");
+        if(Id=="")return Set("Incomplete","Missing lot ID at C7");
+        if(!Regex.IsMatch(Id,@"\A[0-9]+\z")) return Set("Error","Missing or nonnumeric lot ID at C7");
+        if(start>rows)return Set("Incomplete","Missing plotting data below "+addr+header);
+        if(Str(cell(start,col))!=Id) return Set("Error","Expected lot "+Id+" at "+addr+start+" matching C7");
         var issues=new List<string>();
+        bool missing=false;
         var unique=new HashSet<Tuple<double,double>>();
         for(int j=1;j<=expected;j++){
             int row=start+j;
             var parts=(row<=rows?Str(cell(row,col)):"").Split(',').Select(s=>s.Trim()).ToArray();
+            if(parts.Any(String.IsNullOrEmpty) || parts.Length==1 && (parts[0].Equals("C",StringComparison.OrdinalIgnoreCase) || numeric.IsMatch(parts[0])))missing=true;
             string at="Station "+j+" ("+addr+row+") ";
             double x,y;
             if(parts.Length!=2 || parts.All(String.IsNullOrEmpty)) issues.Add(at+"missing or invalid pair");
@@ -105,7 +142,7 @@ public class Lot {
                 issues.Add("Unexpected data at "+addr+row);break;
             }
         }
-        return issues.Count>0?Set("Skipped",String.Join(" | ",issues)):Set("Ready",addr+(start+1)+":"+addr+(start+expected));
+        return issues.Count>0?Set(missing?"Incomplete":"Error",String.Join(" | ",issues)):Set("Ready",addr+(start+1)+":"+addr+(start+expected));
     }
     public void Edge(double[] a,double[] b,HashSet<int> found){
         for(int i=0;i<XY.Count;i++){
@@ -115,7 +152,7 @@ public class Lot {
     }
     static bool Near(double[] a,double[] b){return Math.Abs(a[0]-b[0])<.001 && Math.Abs(a[1]-b[1])<.001;}
     public string Csv(){
-        return String.Join(",",new[]{Number.ToString(),Sheet,Id,Corners.ToString(),Status,Details}.Select(s=>{
+        return String.Join(",",new[]{Number.ToString(),Sheet,Id,Corners.ToString(),DisplayStatus,DisplayDetails}.Select(s=>{
             s=s??"";
             if(Regex.IsMatch(s,@"^\s*[=+\-@]")) s="'"+s;
             return "\""+s.Replace("\"","\"\"")+"\"";

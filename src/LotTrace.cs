@@ -11,23 +11,28 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.6.1.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.6.1-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.7.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.7.0-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
         panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
         accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
     ComboBox books,mode,batch,colors;
-    CheckBox joinLines,timber;
+    CheckBox timber;
+    TextBox exclude;
+    Button excludeRows;
+    HashSet<int> exclusions=new HashSet<int>();
+    bool exclusionValid=true;
+    bool SelectedMode {get{return batch.Text=="Selected";}}
     bool listing;
     Button connect;
     string ConnectedText {get{return "Connected  /  AutoCAD "+cad.Version;}}
     NumericUpDown first,last,startAt;
-    Button after,skippedTab,allTab;
+    Button after,errorTab,incompleteTab,allTab;
     List<Lot> visibleRows=new List<Lot>();
     readonly PlotRun run=new PlotRun();
-    bool skippedOnly;
+    string tab="All";
     volatile bool cancel;
     Button scan,plot,export,pause,stop;
     Label selection,status,summary,drawing,cadState;
@@ -98,16 +103,19 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.6.1 Beta";
+        Text="LotTrace   |   v0.7.0 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.6.1 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.7.0 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
-        books=Drop(20,89,745);
+        books=Drop(20,89,519);
+        TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",555,58,222,true).ForeColor=accent;
+        exclude=Add(new TextBox{BackColor=field,ForeColor=ink,MaxLength=0},555,89,208,26,true);
+        exclude.TextChanged+=delegate{ApplyExclusions();};
         books.DropDown+=delegate{RefreshDropdown();};
         books.SelectedIndexChanged+=async delegate{if(!busy && !listing) await LoadBook();};
         Btn("Open workbook...",778,85,182,async delegate{
@@ -152,24 +160,32 @@ partial class MainWindow:Form {
             startAt.Value=next.Number;
             Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Connect to AutoCAD first."));
         });
-        TextAt("Lots per run",555,244,98);
-        batch=Drop(655,244,104,"1","10","50","100","All");
+        TextAt("Plot scope",555,244,98);
+        batch=Drop(651,244,115,"1","10","50","100","All","Selected");
         batch.SelectedIndex=4;
         plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
         pause=Btn("Pause",20,284,90,delegate{TogglePause();},false,false);
         stop=Btn("Stop",120,284,90,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
-        joinLines=Add(new CheckBox{Text="Join boundary lines",Checked=true,BackColor=Color.FromArgb(44,53,67)},221,286,190,29,true);
-        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=joinLines.BackColor},418,286,181,29,true);
+        excludeRows=Btn("Exclude selected",221,284,182,delegate{
+            var chosenRows=Highlighted();
+            if(chosenRows.Count==0){Info("Select rows with Ctrl or Shift first.");return;}
+            var updated=new HashSet<int>(exclusions);
+            if(chosenRows.IsSubsetOf(updated))updated.ExceptWith(chosenRows);
+            else updated.UnionWith(chosenRows);
+            exclude.Text=String.Join(", ",updated.OrderBy(i=>i));
+        });
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},418,286,181,29,true);
         colors=Drop(608,287,154,"Green","Red","Yellow","Cyan","Blue","Magenta");
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        allTab=Btn("All lots",20,335,107,delegate{ShowRows(false);},true,false);
-        skippedTab=Btn("Skipped",133,335,132,delegate{ShowRows(true);},false,false);
-        summary=TextAt("",285,339,675,true);
+        allTab=Btn("All lots",20,335,107,delegate{ShowRows("All");},true,false);
+        errorTab=Btn("Error",133,335,117,delegate{ShowRows("Error");},false,false);
+        incompleteTab=Btn("Incomplete",256,335,163,delegate{ShowRows("Incomplete");},false,false);
+        summary=TextAt("",430,339,530,true);
         grid=Add(new DataGridView{ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
             RowHeadersVisible=false,BackgroundColor=field,BorderStyle=BorderStyle.None,
-            SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoGenerateColumns=false,VirtualMode=true,
+            MultiSelect=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoGenerateColumns=false,VirtualMode=true,
             AllowUserToResizeRows=false},20,377,940,167);
         grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         grid.EnableHeadersVisualStyles=false;
@@ -186,20 +202,25 @@ partial class MainWindow:Form {
         foreach(var title in new[]{"#","Worksheet","Lot","Corners","Status","Details"})
             grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=title,Width=new[]{65,165,100,85,110,350}[grid.Columns.Count],SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns[5].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
+        batch.SelectedIndexChanged+=delegate{
+            if(SelectedMode)Info("Ctrl-click individual rows or Shift-click a range. Selected ignores Start at sheet.");
+            Lock(busy);
+        };
+        grid.SelectionChanged+=delegate{if(!busy)UpdateActions();};
         grid.CellDoubleClick+=(s,e)=>{
             if(busy || !scanned || e.RowIndex<0 || e.RowIndex>=visibleRows.Count)return;
             var row=visibleRows[e.RowIndex];
-            if(row.Status!="Ready" && row.Status!="Plotted"){Info(row.Details);return;}
+            if(!row.Eligible){Info(row.DisplayDetails);return;}
             startAt.Value=row.Number;batch.SelectedIndex=0;
             Info("Selected only lot "+row.Id+" on worksheet "+row.Number+". Click Start plotting to confirm.");
         };
         grid.CellValueNeeded+=(s,e)=>{
             if(e.RowIndex>=visibleRows.Count)return;
-            var l=visibleRows[e.RowIndex];e.Value=new object[]{l.Number,l.Sheet,l.Id,l.Corners,l.Status,l.Details}[e.ColumnIndex];
+            var l=visibleRows[e.RowIndex];e.Value=new object[]{l.Number,l.Sheet,l.Id,l.Corners,l.DisplayStatus,l.DisplayDetails}[e.ColumnIndex];
         };
         grid.CellFormatting+=(s,e)=>{
             if(e.ColumnIndex==4 && e.RowIndex>=0 && e.RowIndex<visibleRows.Count)
-                e.CellStyle.ForeColor=visibleRows[e.RowIndex].Status=="Skipped" || visibleRows[e.RowIndex].Status=="Unverified"?amber:mint;
+                e.CellStyle.ForeColor=visibleRows[e.RowIndex].Eligible?mint:amber;
         };
         bar=Add(new ProgressBar{Maximum=1000},20,555,940,5);
         status=Add(new Label{Text="Choose an open workbook from the list or open a file. Double-click a valid row to select a single lot.",BackColor=panel,Padding=new Padding(18,10,12,0)},0,572,980,54);
@@ -215,6 +236,34 @@ partial class MainWindow:Form {
         Info(paused?"Pausing after current work.":"Resuming...");
     }
     void Info(string message){status.Text=message;}
+    HashSet<int> Highlighted(){
+        return new HashSet<int>(grid.SelectedRows.Cast<DataGridViewRow>()
+            .Where(row=>row.Index>=0 && row.Index<visibleRows.Count).Select(row=>visibleRows[row.Index].Number));
+    }
+    void ApplyExclusions(){
+        try{
+            exclusions=Selection.Exclusions(exclude.Text,names.Length);
+            exclusionValid=true;exclude.ForeColor=ink;
+            foreach(var row in lots)row.Excluded=exclusions.Contains(row.Number);
+            Totals();UpdateActions();
+            Info(exclusions.Count+" worksheet(s) excluded. Edit the Exclude sheets field to change the list.");
+        }catch(ArgumentException e){
+            exclusionValid=false;exclude.ForeColor=amber;UpdateActions();Info(e.Message);
+        }
+    }
+    void UpdateActions(){
+        var highlighted=Highlighted();
+        excludeRows.Text=highlighted.Count>0 && highlighted.IsSubsetOf(exclusions)?"Include selected":"Exclude selected";
+        excludeRows.Enabled=!busy && scanned && exclusionValid && highlighted.Count>0 && tab=="All";
+        scan.Enabled=!busy && exclusionValid && chosen.Length>0;
+        startAt.Enabled=!busy && !SelectedMode && chosen.Length>0;
+        after.Enabled=!busy && !SelectedMode && scanned && exclusionValid && tab=="All" && run.Furthest>0 &&
+            run.Furthest+1>=startAt.Minimum && run.Furthest<startAt.Maximum;
+        plot.Enabled=!busy && readyToPlot && scanned && exclusionValid && tab=="All" &&
+            lots.Any(l=>l.Eligible && (!SelectedMode || highlighted.Contains(l.Number)));
+        export.Enabled=!busy && exclusionValid && visibleRows.Count>0;
+        plot.Text=SelectedMode?"Plot selected ("+lots.Count(l=>l.Eligible && highlighted.Contains(l.Number))+")":"Start plotting";
+    }
     void Lock(bool on){
         busy=on;
         foreach(var input in inputs)input.Enabled=!on;
@@ -222,19 +271,16 @@ partial class MainWindow:Form {
         first.Visible=last.Visible=mode.SelectedIndex==1;
         foreach(Control c in Controls)if(c is Label && (c.Text=="From" || c.Text=="To"))c.Visible=mode.SelectedIndex==1;
         colors.Enabled=!on && timber.Checked;
-        scan.Enabled=!on && chosen.Length>0;
-        startAt.Enabled=!on && chosen.Length>0;
+        exclude.Enabled=!on && names.Length>0;
         after.Text=run.Furthest==0?"After last":"After #"+run.Furthest;
-        after.Enabled=!on && scanned && run.Furthest>0 && run.Furthest+1>=startAt.Minimum && run.Furthest<startAt.Maximum;
-        plot.Enabled=!on && readyToPlot && scanned && lots.Any(l=>l.Status=="Ready" || l.Status=="Plotted");
-        export.Enabled=!on && lots.Count>0;
+        UpdateActions();
         stop.Enabled=pause.Enabled=running;
         pause.Text="Pause";
-        export.Text=skippedOnly?"Export skipped CSV":"Export CSV";
+        export.Text=tab=="All"?"Export CSV":"Export "+tab+" CSV";
     }
     void ClearScan(){
         scanned=false;grid.RowCount=0;lots.Clear();bar.Value=0;
-        ShowRows(false);summary.Text="Scan to preview lots and missing details.";
+        ShowRows("All");summary.Text="Scan to preview lots and missing details.";
     }
     void SelectSheets(){
         ClearScan();chosen=new int[0];
@@ -280,7 +326,7 @@ partial class MainWindow:Form {
     async Task RefreshBooks(string file){
         string prefer=file??(source==null?"":source.Path);
         Lock(true);Info("Reading open workbooks...");
-        books.Items.Clear();names=new string[0];source=null;SelectSheets();
+        exclude.Clear();books.Items.Clear();names=new string[0];source=null;SelectSheets();
         try {
             var list=await Task.Run(()=>excel.Refresh(file));
             books.Items.AddRange(list.ToArray());
@@ -293,7 +339,7 @@ partial class MainWindow:Form {
         await LoadBook();
     }
     async Task LoadBook(){
-        Lock(true); source=books.SelectedItem as Book;names=new string[0];SelectSheets();
+        Lock(true); exclude.Clear();source=books.SelectedItem as Book;names=new string[0];SelectSheets();
         run.Bind(source==null?null:source.Handle,cad.Document);
         mode.SelectedIndex=0;
         try{
@@ -306,30 +352,34 @@ partial class MainWindow:Form {
         }catch(Exception e){Info(e.Message);}
         finally{SelectSheets();Lock(false);}
     }
-    void ShowRows(bool skipped){
-        skippedOnly=skipped;
-        allTab.BackColor=skipped?line:blue;skippedTab.BackColor=skipped?blue:line;
-        export.Text=skipped?"Export skipped CSV":"Export CSV";
+    void ShowRows(string view){
+        tab=view;
+        allTab.BackColor=tab=="All"?blue:line;
+        errorTab.BackColor=tab=="Error"?blue:line;
+        incompleteTab.BackColor=tab=="Incomplete"?blue:line;
         grid.RowCount=0;
-        Totals();
+        Totals();grid.ClearSelection();UpdateActions();
     }
     void Totals(){
-        var skipped=PlotRun.Skipped(lots);
-        visibleRows=skippedOnly?skipped:lots;
-        skippedTab.Text="Skipped ("+skipped.Count+")";
+        visibleRows=PlotRun.Filter(lots,tab);
+        errorTab.Text="Error ("+lots.Count(l=>l.Status=="Error" || l.Status=="Unverified")+")";
+        incompleteTab.Text="Incomplete ("+lots.Count(l=>l.Status=="Incomplete")+")";
         allTab.Text="All ("+lots.Count+")";
-        summary.Text="Plotted this run   "+run.Verified+"       Verified in list   "+lots.Count(l=>l.Status=="Plotted")+
-            "       Unverified   "+lots.Count(l=>l.Status=="Unverified");
+        summary.Text="Plotted this run   "+run.Verified+"     Verified   "+lots.Count(l=>l.Status=="Plotted")+
+            "     Excluded   "+lots.Count(l=>l.Excluded);
         grid.RowCount=visibleRows.Count;grid.Invalidate();
+        export.Text=tab=="All"?"Export CSV":"Export "+tab+" CSV";
     }
     async Task Run(bool send){
+        if(!exclusionValid)return;
         if(!send) ClearScan();
-        int limit=batch.Text=="All"?int.MaxValue:int.Parse(batch.Text);
-        var queue=PlotRun.Queue(lots,(int)startAt.Value,limit);
+        int limit=batch.Text=="All" || SelectedMode?int.MaxValue:int.Parse(batch.Text);
+        var queue=PlotRun.Queue(lots,(int)startAt.Value,limit,SelectedMode?Highlighted():null);
         int total=send?queue.Count:chosen.Length;
         if(send){
+            if(SelectedMode && total==0){Info("Select eligible rows in All first.");return;}
             if(total==0){Info("No valid lots at or after this sheet. Choose an earlier starting sheet.");return;}
-            if(limit==1 && queue[0].Number!=(int)startAt.Value){Info("This worksheet is skipped. Select a valid worksheet for a single lot.");return;}
+            if(!SelectedMode && limit==1 && queue[0].Number!=(int)startAt.Value){Info("This worksheet is skipped. Select a valid worksheet for a single lot.");return;}
             string prompt="Plot "+total+" lot(s) in "+drawing.Text+"?\r\nFirst: #"+queue[0].Number+"  Lot "+queue[0].Id+
                 "     Last: #"+queue.Last().Number+"  Lot "+queue.Last().Id+
                 "\r\n\r\nPreviously plotted lots are included. Existing geometry will not be removed. Delete unwanted copies before proceeding.\r\n\r\nKeep AutoCAD and Excel idle until the run ends.";
@@ -339,7 +389,7 @@ partial class MainWindow:Form {
         await ProcessQueue(send,queue,total);
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total){
-        var options=new PlotOptions{Join=joinLines.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
+        var options=new PlotOptions{TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
         int done=0;
@@ -360,7 +410,8 @@ partial class MainWindow:Form {
                         for(int k=start;k<end;k++){
                             int index=chosen[k];
                             var lot=ExcelSource.Read(source,index,names[index]);
-                            if(lot.Status=="Ready"&&!ids.Add(lot.Id))lot.Set("Skipped","Duplicate lot number in selection");
+                            lot.Excluded=exclusions.Contains(lot.Number);
+                            if(lot.Status=="Ready"&&!ids.Add(lot.Id))lot.Set("Error","Duplicate lot number in selection");
                             result.Add(lot);
                         }
                         return result;
@@ -380,6 +431,10 @@ partial class MainWindow:Form {
                         }
                         await Task.Run(()=>{
                             var fresh=ExcelSource.Read(source,lot.Number-1,lot.Sheet);
+                            if(fresh.Status=="Error" || fresh.Status=="Incomplete"){
+                                attempted=fresh;
+                                return;
+                            }
                             if(fresh.Status!="Ready" || fresh.Id!=lot.Id || fresh.Timberland!=lot.Timberland || !fresh.Pairs.SequenceEqual(lot.Pairs)) throw new Exception("Excel data changed for "+lot.Sheet+". Scan again.");
                             if(cancel)return;
                             attempted=fresh;
@@ -422,10 +477,10 @@ partial class MainWindow:Form {
                 Info((send?"Plotting":"Scanning")+"   "+done+" / "+total+"     Estimated time left: "+eta.ToString(@"d\.hh\:mm\:ss"));
                 if(send && done<total)await Task.Delay(650);
             }
-            if(!send)scanned=done==total;
+            if(!send){scanned=done==total;grid.ClearSelection();}
             else if(done>0){
                 int next=queue[done-1].Number+1;
-                var nextRow=lots.FirstOrDefault(l=>l.Number>=next && (l.Status=="Ready" || l.Status=="Plotted"));
+                var nextRow=lots.FirstOrDefault(l=>l.Number>=next && l.Eligible);
                 if(nextRow!=null)startAt.Value=nextRow.Number;
                 else startAt.Value=queue[done-1].Number;
             }
@@ -447,7 +502,7 @@ partial class MainWindow:Form {
         }finally {running=false;Totals();Lock(false);}
     }
     void Export(){
-        using(var d=new SaveFileDialog{Filter="CSV report (*.csv)|*.csv",FileName=(skippedOnly?"LotTrace-skipped-":"LotTrace-")+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".csv"}){
+        using(var d=new SaveFileDialog{Filter="CSV report (*.csv)|*.csv",FileName=("LotTrace-"+tab+"-")+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".csv"}){
             if(d.ShowDialog()!=DialogResult.OK)return;
             try{
                 if(!Path.GetExtension(d.FileName).Equals(".csv",StringComparison.OrdinalIgnoreCase))throw new Exception("Choose a CSV filename.");
