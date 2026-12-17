@@ -38,7 +38,7 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 - **Incomplete** shows missing corner counts, missing or partial coordinate pairs, and missing required plotting data. Incomplete lots cannot be plotted. Export CSV saves the current view.
 - **Exclude sheets** takes worksheet positions, e.g. `1, 3-5, 22`. You can also Ctrl-click or Shift-click rows in All and choose **Exclude selected**. Select excluded rows and click **Include selected** to restore them. Exclusions apply to all plot scopes and reset when you load a workbook. They do not change Excel or remove existing geometry.
 
-**Manual override for Remarks errors** — In All or Error, choose **Selected** under Plot scope and explicitly highlight the desired rows. Review the flagged IDs in the confirmation. Only rows with valid geometry qualify. Automatic scopes always skip flagged lots, even after a manual plot. Exclusions, duplicate IDs, invalid inputs and unverified submissions cannot be overridden.
+**Include error remarks** is off by default. With it off, use **Selected** and explicitly highlight flagged rows to plot them. Check it to allow valid flagged lots in every plot scope within the current tab. **Selected** still plots only highlighted rows. Review flagged IDs before confirming. Exclusions, invalid geometry, duplicates and unverified submissions remain blocked.
 
 ## Plot a batch
 

@@ -11,15 +11,15 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.7.2.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.7.2-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.7.3.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.7.3-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
         panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
         accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
     ComboBox books,mode,batch,colors;
-    CheckBox timber;
+    CheckBox timber,includeErrors;
     TextBox exclude;
     Button excludeRows;
     HashSet<int> exclusions=new HashSet<int>();
@@ -103,14 +103,14 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.7.2 Beta";
+        Text="LotTrace   |   v0.7.3 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.7.2 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.7.3 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
         books=Drop(20,89,432);
         TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",468,58,283,true).ForeColor=accent;
@@ -155,7 +155,7 @@ partial class MainWindow:Form {
         TextAt("Start at sheet",186,244,104);
         startAt=PositionBox(292);startAt.Top=244;
         after=Btn("After last",390,240,142,delegate{
-            var next=PlotRun.Queue(lots,run.Furthest+1,1).FirstOrDefault();
+            var next=PlotRun.Queue(lots,run.Furthest+1,1,null,includeErrors.Checked).FirstOrDefault();
             if(next==null){Info("No valid worksheets remain in this selection.");return;}
             startAt.Value=next.Number;
             Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Connect to AutoCAD first."));
@@ -175,6 +175,11 @@ partial class MainWindow:Form {
             exclude.Text=String.Join(", ",updated.OrderBy(i=>i));
         });
         timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},230,286,181,29,true);
+        includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},555,286,210,29,true);
+        includeErrors.CheckedChanged+=delegate{
+            UpdateActions();
+            Info(includeErrors.Checked?"Valid lots flagged in Remarks are eligible in every plot scope. Review the confirmation before plotting.":"Remarks errors require explicit selection in Selected mode.");
+        };
         colors=Drop(420,287,112,"Green","Red","Yellow","Cyan","Blue","Magenta");
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
@@ -211,7 +216,7 @@ partial class MainWindow:Form {
         grid.CellDoubleClick+=(s,e)=>{
             if(busy || !scanned || e.RowIndex<0 || e.RowIndex>=visibleRows.Count)return;
             var row=visibleRows[e.RowIndex];
-            if(!row.Eligible){Info(row.DisplayDetails);return;}
+            if(!row.Allowed(includeErrors.Checked)){Info(row.DisplayDetails);return;}
             startAt.Value=row.Number;batch.SelectedIndex=0;
             Info("Selected only lot "+row.Id+" on worksheet "+row.Number+". Click Start plotting to confirm.");
         };
@@ -262,7 +267,7 @@ partial class MainWindow:Form {
             run.Furthest+1>=startAt.Minimum && run.Furthest<startAt.Maximum;
         plot.Enabled=!busy && readyToPlot && scanned && exclusionValid &&
             (SelectedMode ? visibleRows.Any(l=>l.Selectable && highlighted.Contains(l.Number)) :
-                (tab=="All" || tab=="Ready") && visibleRows.Any(l=>l.Eligible));
+                visibleRows.Any(l=>l.Allowed(includeErrors.Checked)));
         export.Enabled=!busy && exclusionValid && visibleRows.Count>0;
         plot.Text=SelectedMode?"Plot selected ("+visibleRows.Count(l=>l.Selectable && highlighted.Contains(l.Number))+")":"Start plotting";
     }
@@ -341,7 +346,7 @@ partial class MainWindow:Form {
         await LoadBook();
     }
     async Task LoadBook(){
-        Lock(true); exclude.Clear();source=books.SelectedItem as Book;names=new string[0];SelectSheets();
+        Lock(true); includeErrors.Checked=false;exclude.Clear();source=books.SelectedItem as Book;names=new string[0];SelectSheets();
         run.Bind(source==null?null:source.Handle,cad.Document);
         mode.SelectedIndex=0;
         try{
@@ -356,7 +361,7 @@ partial class MainWindow:Form {
     }
     void ShowRows(string view){
         tab=view;
-        if(tab=="Error")Info("For lots flagged in Remarks, choose Selected and highlight the rows to plot. Invalid geometry stays blocked.");
+        if(tab=="Error")Info("Use Selected for individual rows or enable Include error remarks for any scope. Invalid geometry stays blocked.");
         allTab.BackColor=tab=="All"?blue:line;
         readyTab.BackColor=tab=="Ready"?blue:line;
         errorTab.BackColor=tab=="Error"?blue:line;
@@ -379,7 +384,7 @@ partial class MainWindow:Form {
         if(!exclusionValid)return;
         if(!send) ClearScan();
         int limit=batch.Text=="All" || SelectedMode?int.MaxValue:int.Parse(batch.Text);
-        var queue=PlotRun.Queue(visibleRows,(int)startAt.Value,limit,SelectedMode?Highlighted():null);
+        var queue=PlotRun.Queue(visibleRows,(int)startAt.Value,limit,SelectedMode?Highlighted():null,includeErrors.Checked);
         int total=send?queue.Count:chosen.Length;
         if(send){
             if(SelectedMode && total==0){Info("Select eligible rows in All first.");return;}
@@ -390,12 +395,12 @@ partial class MainWindow:Form {
                 "\r\n\r\nPreviously plotted lots are included. Existing geometry will not be removed. Delete unwanted copies before proceeding.\r\n\r\nKeep AutoCAD and Excel idle until the run ends.";
             var warnings=queue.Where(l=>l.ManualOnly).ToArray();
             if(warnings.Length>0)
-                prompt="WARNING: "+warnings.Length+" explicitly selected lot(s) marked ERROR in Remarks.\r\nLots: "+
+                prompt="WARNING: "+warnings.Length+" lot(s) in this run marked ERROR in Remarks.\r\nLots: "+
                     String.Join(", ",warnings.Take(12).Select(l=>l.Id))+(warnings.Length>12?" ...":"")+"\r\n\r\n"+prompt;
             if(MessageBox.Show(prompt,Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
             run.Start();Totals();
         }
-        await ProcessQueue(send,queue,total,new HashSet<Lot>(queue.Where(l=>SelectedMode && l.ManualOnly)));
+        await ProcessQueue(send,queue,total,new HashSet<Lot>(queue.Where(l=>(SelectedMode || includeErrors.Checked) && l.ManualOnly)));
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total,HashSet<Lot> approved=null){
         var options=new PlotOptions{TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
@@ -493,7 +498,7 @@ partial class MainWindow:Form {
             if(!send){scanned=done==total;grid.ClearSelection();}
             else if(done>0){
                 int next=queue[done-1].Number+1;
-                var nextRow=lots.FirstOrDefault(l=>l.Number>=next && l.Eligible);
+                var nextRow=lots.FirstOrDefault(l=>l.Number>=next && l.Allowed(includeErrors.Checked));
                 if(nextRow!=null)startAt.Value=nextRow.Number;
                 else startAt.Value=queue[done-1].Number;
             }

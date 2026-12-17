@@ -31,6 +31,10 @@ partial class MainWindow {
         if(!plot.Enabled)throw new Exception("Selected error not enabled");
         batch.SelectedIndex=4;
         if(plot.Enabled)throw new Exception("Automatic error enabled");
+        includeErrors.Checked=true;
+        if(!plot.Enabled)throw new Exception("All scope override not enabled");
+        includeErrors.Checked=false;
+        if(plot.Enabled)throw new Exception("Override not cleared");
         ShowRows("Ready");
         if(visibleRows.Count!=2 || !plot.Enabled)throw new Exception("Ready tab");
         ShowRows("Incomplete");
@@ -215,10 +219,14 @@ class Checks {
             var one=new[]{flagged};
             Assert(!PlotRun.Queue(one,1,10).Any() && !PlotRun.Queue(one,1,10,new HashSet<int>{1}).Any(),"no implicit error submission");
             Assert(PlotRun.Queue(one,1,10,new HashSet<int>{2}).Single()==flagged && flagged.DisplayDetails.Contains("explicitly selected"),"explicit error selection");
+            foreach(int size in new[]{1,10,50,100,int.MaxValue})
+                Assert(PlotRun.Queue(one,1,size,null,true).Single()==flagged,"include remarks scope "+size);
+            Assert(!PlotRun.Queue(one,3,10,null,true).Any(),"include respects start");
+            Assert(!PlotRun.Queue(one,1,10,new HashSet<int>(),true).Any(),"include respects selected rows");
             flagged.Set("Plotted","Verified");
             Assert(!flagged.Eligible && flagged.DisplayStatus=="Error","manual plot remains restricted");
             flagged.Excluded=true;
-            Assert(!flagged.Selectable,"exclusions override manual selection");
+            Assert(!flagged.Selectable && !PlotRun.Queue(one,1,10,null,true).Any(),"exclusions override manual selection");
             remarks[43,42]=null;
             Assert(!Read(remarks).Selectable,"invalid flagged geometry blocked");
             Assert(Read(remarks).Status=="Error","remarks error takes priority");

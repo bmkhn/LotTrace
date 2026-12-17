@@ -40,8 +40,8 @@ public class PlotRun {
         Verified++;
         Furthest=Math.Max(Furthest,lot.Number);
     }
-    public static List<Lot> Queue(IEnumerable<Lot> rows,int start,int limit,ISet<int> selected=null){
-        return rows.Where(l=>selected==null ? l.Eligible && l.Number>=start : l.Selectable && selected.Contains(l.Number))
+    public static List<Lot> Queue(IEnumerable<Lot> rows,int start,int limit,ISet<int> selected=null,bool includeErrors=false){
+        return rows.Where(l=>selected==null ? l.Allowed(includeErrors) && l.Number>=start : l.Selectable && selected.Contains(l.Number))
             .Take(limit).ToList();
     }
     public static List<Lot> Filter(List<Lot> rows,string tab){
@@ -59,10 +59,11 @@ public class Lot {
     public bool Excluded;
     public string RemarkCell;
     public bool ManualOnly;
+    public bool Allowed(bool includeErrors){return includeErrors?Selectable:Eligible;}
     public bool Selectable {get{return Eligible || (!Excluded && ManualOnly && (Status=="Error" || Status=="Plotted"));}}
     public bool Eligible {get{return !ManualOnly && !Excluded && (Status=="Ready" || Status=="Plotted");}}
     public string DisplayStatus {get{return ManualOnly && Status=="Plotted"?"Error":Excluded && Status=="Ready"?"Excluded":Status;}}
-    public string DisplayDetails {get{return (Excluded?"Excluded from plotting | ":"")+(ManualOnly?"Can only be plotted if explicitly selected (Plot scope: Selected). "+(Status=="Plotted"?"Plotted | ":""):"")+Details;}}
+    public string DisplayDetails {get{return (Excluded?"Excluded from plotting | ":"")+(ManualOnly?"Requires explicitly selected rows or Include error remarks. "+(Status=="Plotted"?"Plotted | ":""):"")+Details;}}
     public string Details {get;set;}
     public List<string> Pairs=new List<string>();
     public List<double[]> XY=new List<double[]>();
