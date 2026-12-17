@@ -75,7 +75,7 @@ class CadBusyException:Exception {
     public CadBusyException():base("AutoCAD is busy. Return to the command prompt."){}
 }
 
-class Cad {
+partial class Cad {
     public static bool Busy(Exception e){
         return e is CadBusyException || (e is COMException &&
             (e.HResult==unchecked((int)0x80010001) || e.HResult==unchecked((int)0x8001010A)));
@@ -89,17 +89,36 @@ class Cad {
     public readonly HashSet<string> Submitted=new HashSet<string>();
     public bool Attached {get;private set;}
     public string Target {get;private set;}
-    public string Connect(){
+    public string Version {get;private set;}
+    internal static IEnumerable<string> ProgIds(IEnumerable<string> registered){
+        return registered.Where(k=>System.Text.RegularExpressions.Regex.IsMatch(k,
+            @"^AutoCAD\.Application\.\d+(\.\d+)?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .OrderByDescending(k=>k,StringComparer.OrdinalIgnoreCase).Concat(new[]{"AutoCAD.Application"});
+    }
+    public string Connect(Func<string[],int> choose){
         Attached=false;Target=null;
-        dynamic next;
-        try {next=Marshal.GetActiveObject("AutoCAD.Application.24");}
-        catch(COMException) {throw new Exception("Cannot reach AutoCAD 2021. Open it and retry.");}
-        return Attach((object)next);
+        var seen=new List<object>();
+        foreach(string id in ProgIds(Microsoft.Win32.Registry.ClassesRoot.GetSubKeyNames())){
+            try {
+                object next=Marshal.GetActiveObject(id);
+                if(!seen.Any(o=>Object.ReferenceEquals(o,next)))seen.Add(next);
+            }catch(COMException){}
+        }
+        if(seen.Count==0)throw new Exception("Cannot reach AutoCAD. Open a drawing and connect again.");
+        if(seen.Count>1){
+            var labels=seen.Select(o=>{
+                dynamic a=o;
+                return "AutoCAD "+a.Version+"   /   "+a.ActiveDocument.Name;
+            }).Cast<string>().ToArray();
+            int index=choose(labels);
+            if(index<0)throw new Exception("Select an AutoCAD session to connect.");
+            return Attach(seen[index]);
+        }
+        return Attach(seen[0]);
     }
     internal string Attach(object instance){
         dynamic next=instance;
-        string version=next.Version;
-        if(!version.StartsWith("24.0") && !version.StartsWith("R24.0")) throw new Exception("AutoCAD 2021 required.");
+        Version=Convert.ToString(next.Version);
         Attached=true;
         Target=null;
         dynamic active=next.ActiveDocument;
@@ -128,7 +147,7 @@ class Cad {
             throw new Exception("Use the Model tab and World UCS.");
         if(doc.ModelSpace.Count!=count) throw new Exception("Object count changed. Inspect the drawing before continuing.");
     }
-    public void Plot(Lot lot,Func<bool> stopping=null){
+    public void Plot(Lot lot,Func<bool> stopping=null,PlotOptions options=null){
         if(Submitted.Contains(lot.Id)){lot.Set("Skipped","Duplicate in this run");return;}
         string command=lot.Command();
         Check();
@@ -141,6 +160,7 @@ class Cad {
         long since=0;
         while(timer.ElapsedMilliseconds<30000){
             Thread.Sleep(250);
+            Batch batch;
             try {
                 if(!Idle()){last=-1;continue;}
                 dynamic space=doc.ModelSpace;
@@ -148,48 +168,17 @@ class Cad {
                 if(n<=count){last=-1;continue;}
                 if(n!=last){last=n;since=timer.ElapsedMilliseconds;continue;}
                 if(timer.ElapsedMilliseconds-since<1500) continue;
-                var edges=new HashSet<int>();
-                for(int i=count;i<n;i++){
-                    dynamic entity=space.Item(i);
-                    string kind=entity.ObjectName;
-                    if(kind=="AcDbLine") lot.Edge((double[])entity.StartPoint,(double[])entity.EndPoint,edges);
-                    else if(kind=="AcDbPolyline" || kind=="AcDb2dPolyline" || kind=="AcDb3dPolyline"){
-                        int step=kind=="AcDbPolyline"?2:3;
-                        double[] p=entity.Coordinates;
-                        bool closed=entity.Closed;
-                        for(int j=0;j<p.Length;j+=step){
-                            int k=(j+step)%p.Length;
-                            if(k==0 && !closed) break;
-                            if(step==2 && Math.Abs((double)entity.GetBulge(j/step))>1e-9) continue;
-                            lot.Edge(new[]{p[j],p[j+1]},new[]{p[k],p[k+1]},edges);
-                        }
-                    }
-                }
+                batch=ReadBatch(lot,n);
                 if(!Idle() || space.Count!=n){last=-1;continue;}
-                if(edges.Count!=lot.Corners) throw new Exception("Matched "+edges.Count+" of "+lot.Corners+" edges. Inspect AutoCAD.");
-                lot.Set("Plotted",edges.Count+" XY boundaries verified");
-                count=n;
-                try {
-                    for(int retry=0;;retry++){
-                        try {
-                            if(!Idle())throw new CadBusyException();
-                            app.ZoomExtents();
-                            break;
-                        }catch(Exception busy){
-                            if(!Busy(busy) || retry>=4)throw;
-                            Thread.Sleep(200);
-                        }
-                    }
-                }
-                catch(Exception e){
-                    lot.Details+=". Zoom Extents failed.";
-                    throw new Exception("Lot "+lot.Id+" verified, but Zoom Extents failed. "+e.Message);
-                }
-                return;
+                batch.Validate(lot);
             } catch(COMException e){
                 if(!Busy(e)) throw;
                 last=-1;
+                continue;
             }
+            // Never replay a mutating operation on an ambiguous COM response.
+            FinishLot(lot,batch,options??new PlotOptions());
+            return;
         }
         throw new Exception("No stable result 30 seconds after SendCommand returned. Inspect F2.");
     }

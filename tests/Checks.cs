@@ -51,7 +51,8 @@ class Checks {
         public object GetVariable(string name){if(name=="CMDNAMES")return "";return name=="CMDACTIVE"?0:1;}
         public class Objects {
             readonly List<object> items=new List<object>();
-            public void RemoveFirstLot(){items.RemoveRange(0,4);}
+            public void RemoveFirstLot(){items.RemoveRange(0,3);}
+            public void Remove(Entity e){items.Remove(e);}
             public void Add(object item){items.Add(item);}
             public object Item(int i){return items[i];}
             public int Count {get{return items.Count;}}
@@ -59,13 +60,63 @@ class Checks {
         public Objects ModelSpace=new Objects();
         public List<string> Commands=new List<string>();
         public bool Missing;
-        public int ZoomCount;
+        public class ColorValue {public int ColorIndex=256;}
+        public class Entity {
+            public string Handle, ObjectName, Layer="Lots";
+            public double[] StartPoint, EndPoint, Coordinates;
+            public ColorValue TrueColor=new ColorValue();
+            public bool Closed=true;
+            public double GetBulge(int i){return 0;}
+        }
+        public class Group {
+            public object[] Members;
+            public int Count{get{return Members.Length;}}
+            public Action Completed;
+            public void AppendItems(object[] members){Members=members;Completed();}
+        }
+        public class GroupList {
+            public readonly Dictionary<string,Group> Entries=new Dictionary<string,Group>();
+            public Action Completed;
+            public Group Add(string name){
+                var group=new Group{Completed=Completed};
+                Entries.Add(name,group);
+                return group;
+            }
+        }
+        public GroupList Groups=new GroupList();
+        public Fake(){Groups.Completed=delegate{if(BusyAfterFirst && Commands.Count==1)IsQuiescent=false;};}
+        int serial;
+        public int JoinCount;
+        public bool Prejoined;
+        public bool MixedLayers;
+        List<Entity> sides=new List<Entity>();
+        Entity New(string type){
+            var entity=new Entity{Handle=(++serial).ToString("X"),ObjectName=type};
+            ModelSpace.Add(entity);return entity;
+        }
+        void Merge(){
+            foreach(var side in sides)ModelSpace.Remove(side);
+            New("AcDbPolyline").Coordinates=sides.SelectMany(e=>e.StartPoint).ToArray();
+        }
         public bool BusyAfterFirst;
-        public void ZoomExtents(){ZoomCount++;if(BusyAfterFirst && ZoomCount==1)IsQuiescent=false;}
         public void SendCommand(string command){
+            if(command.Contains("_.JOIN")){
+                if(sides.Count!=4 || sides.Any(e=>!command.Contains("(handent \""+e.Handle+"\")")) ||
+                    command.Split(new[]{"handent"},StringSplitOptions.None).Length!=5)
+                    throw new Exception("Wrong JOIN selection");
+                JoinCount++;Merge();return;
+            }
+            sides.Clear();
             Commands.Add(command);
             var p=command.Split('\r').Skip(2).Take(4).Select(s=>s.Split(',').Select(n=>double.Parse(n,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
-            for(int i=0;i<(Missing?3:4);i++)ModelSpace.Add(new {ObjectName="AcDbLine",StartPoint=p[i],EndPoint=p[(i+1)%4]});
+            for(int i=0;i<(Missing?3:4);i++){
+                var edge=New("AcDbLine");
+                edge.StartPoint=p[i];edge.EndPoint=p[(i+1)%4];sides.Add(edge);
+            }
+            New("AcDbText").Layer="Labels";
+            if(MixedLayers)sides[0].Layer="Other";
+            var tick=New("AcDbLine");tick.StartPoint=new[]{1.0,2.0};tick.EndPoint=new[]{1.0,3.0};
+            if(Prejoined)Merge();
         }
     }
     static void Assert(bool ok,string label){
@@ -116,6 +167,7 @@ class Checks {
             Assert(PlotRun.Queue(rows,run.Furthest+1,10).First().Number==51 && PlotRun.Queue(rows,51,10).Last().Number==61,"continue at 51, ten valid lots");
             Assert(PlotRun.Skipped(rows).Single().Number==55,"separate skipped view");
             Assert(PlotRun.Queue(rows,1,int.MaxValue).Count==99,"all includes previous plots");
+            Assert(Cad.ProgIds(new[]{"AutoCAD.Application.23","AutoCAD.Application.26.1","AutoCAD.Application.X"}).SequenceEqual(new[]{"AutoCAD.Application.26.1","AutoCAD.Application.23","AutoCAD.Application"}),"versioned registrations and generic fallback");
             var waiting=new Fake{IsQuiescent=false};
             bool blocked=false;
             try{probe.Attach(waiting);}catch(Exception ex){blocked=ex.Message.Contains("busy");}
@@ -126,6 +178,11 @@ class Checks {
             var incomplete=Read(missing);
             Assert(incomplete.Status=="Skipped" && incomplete.Details.Contains("AP42") && incomplete.Csv().Contains("AP45"),"incomplete lot and CSV details");
             var valid=Read(data);
+            foreach(var label in new[]{"Timberland"," TIMBER LAND ","timberland","TimberLand"}){
+                var timber=Sample();timber[8,3]=label;Assert(Read(timber).Timberland,label);
+            }
+            data[8,3]="Timberland Holdings";
+            Assert(!Read(data).Timberland && !valid.Timberland,"names and blanks remain unchanged");
             using(var window=new MainWindow())window.TestRecovery(data);
             var busy=new System.Runtime.InteropServices.COMException("busy",unchecked((int)0x8001010A));
             Assert(Cad.CanRetry(busy,valid) && !Cad.CanRetry(busy,Read(data).Set("Unverified","")) &&
@@ -142,19 +199,41 @@ class Checks {
             Assert(valid.Status=="Ready" && fake.Commands.Count==0,"stop before submission");
             cad.Plot(valid);cad.Plot(Read(data));
             Assert(valid.Status=="Plotted" && fake.Commands.Count==1,"duplicate blocked");
-            Assert(fake.ZoomCount==1,"one zoom per successful plot");
+            Assert(fake.JoinCount==1 && fake.Groups.Entries.Single().Value.Count==3,"JOIN then group boundary, label and marker");
+            Assert(fake.ModelSpace.Count==3,"recount after JOIN");
             fake.ModelSpace.RemoveFirstLot();
             cad.BeginRun();cad.Plot(Read(data));
-            Assert(fake.Commands.Count==2 && fake.ZoomCount==2,"new run accepts corrected lot after manual deletion");
+            Assert(fake.Commands.Count==2 && fake.JoinCount==2,"new run accepts corrected lot after manual deletion");
             data[7,3]=data[41,42]="102";
             data[42,42]="99.5,100";
-            var next=Read(data);cad.Plot(next);
-            Assert(fake.Commands.Count==3 && fake.ZoomCount==3 && next.Status=="Plotted","second lot on same drawing");
+            data[8,3]="TIMBER LAND";
+            var next=Read(data);cad.Plot(next,null,new PlotOptions{TimberColor=3});
+            Assert(((Fake.Entity)fake.ModelSpace.Item(5)).TrueColor.ColorIndex==3 &&
+                Enumerable.Range(0,5).All(i=>((Fake.Entity)fake.ModelSpace.Item(i)).TrueColor.ColorIndex==256),"only new timber boundary gets green");
+            Assert(fake.Groups.Entries.Values.All(g=>g.Count==3) && fake.Groups.Entries.Count==3,"each lot receives its own group");
+            Assert(fake.Commands.Count==3 && fake.JoinCount==3 && next.Status=="Plotted","second lot on same drawing");
             data[7,3]=data[41,42]="103";fake.Missing=true;
             var failed=Read(data);
             bool stopped=false;
             try{cad.Plot(failed);}catch(Exception e){stopped=e.Message.Contains("3 of 4");}
             Assert(stopped && failed.Status=="Unverified","previous edges cannot mask missing edge");
+            var ungrouped=new Fake{Version="26.1"};
+            cad.Attach(ungrouped);
+            cad.Plot(Read(data),null,new PlotOptions{Group=false,TimberColor=6});
+            Assert(ungrouped.JoinCount==0 && ungrouped.Groups.Entries.Count==0 &&
+                Enumerable.Range(0,4).All(i=>((Fake.Entity)ungrouped.ModelSpace.Item(i)).TrueColor.ColorIndex==6),
+                "other version, independent coloring without grouping");
+            var closed=new Fake{Prejoined=true,Version="23.0"};
+            cad.Attach(closed);cad.Plot(Read(data));
+            Assert(closed.JoinCount==0 && closed.Groups.Entries.Single().Value.Count==3 &&
+                ((Fake.Entity)closed.ModelSpace.Item(2)).TrueColor.ColorIndex==256,"prejoined outline, highlighting off");
+            var mixed=new Fake{MixedLayers=true};
+            cad.Attach(mixed);
+            var unsafeLot=Read(data);
+            bool preserved=false;
+            try{cad.Plot(unsafeLot);}catch(Exception e){preserved=e.Message.Contains("layers differ");}
+            Assert(preserved && unsafeLot.Status=="Unverified" && mixed.JoinCount==0 &&
+                mixed.Groups.Entries.Count==0 && mixed.Commands.Count==1,"stop before joining different layers");
             using(var form=new MainWindow())Assert(form.Controls.Count>20,"form initialization");
             return 0;
         }catch(Exception e){Console.WriteLine(e);return 1;}

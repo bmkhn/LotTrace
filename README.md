@@ -4,7 +4,9 @@
 
 ## Build and run
 
-The target setup is 64-bit Windows with .NET Framework 4.8, desktop Excel, AutoCAD 2021 and GE-Survey 2.17. Open Windows PowerShell in the repository folder.
+Use 64-bit Windows with .NET Framework 4.8, desktop Excel, and a running AutoCAD installation that exposes Windows COM automation. LotTrace discovers registered AutoCAD versions and displays the connected version. GE-Survey must accept the sequence `TRY`, numeric lot ID, Easting/Northing pairs, then `C`. Joining separate boundary lines requires AutoLISP and the AutoCAD JOIN command. A matching command name alone does not guarantee the same prompts or output.
+
+Open Windows PowerShell in the repository folder.
 
 ```powershell
 .\build.ps1
@@ -20,6 +22,7 @@ Each worksheet represents one lot. The scanner expects the following layout.
 | Location | Content |
 | --- | --- |
 | C7 | Numeric lot identifier |
+| C8 | Owner, used only to identify timberland for optional highlighting |
 | C25 | Expected number of distinct corners, at least three |
 | One cell anywhere | For Plotting |
 | First nonblank cell below that header | Same lot identifier as C7 |
@@ -29,11 +32,17 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 
 ## Plot a batch
 
-1. Use **Open workbook** for an XLS, XLSX or XLSM file, or **Refresh open workbooks** for a visible workbook in the connected Excel instance. New files open read-only with VBA and automatic link updates disabled. Recalculate before scanning.
+1. Use **Open workbook** for an XLS, XLSX or XLSM file, or expand the workbook dropdown to refresh the visible workbooks in the connected Excel instance. New files open read-only with VBA and automatic link updates disabled. Recalculate before scanning.
 2. Choose **All worksheets** or **Range**, then **Scan & validate**. Positions start at 1 and include hidden worksheets. Export the full list or switch to **Skipped** for a separate CSV.
-3. Activate the target drawing in Model space with World UCS and GE-Survey loaded. Click **Check drawing**. Verify the drawing name.
+3. Activate the target drawing in Model space with World UCS and GE-Survey loaded. Click **Connect to AutoCAD**. LotTrace selects the active drawing tab in that session. Confirm its name. If you switch drawings, reconnect before plotting.
 4. Set **Start at sheet** and **Lots per run**. Double-click a valid row to select just that lot. Previously plotted lots can be submitted again. Remove unwanted geometry yourself before replotting.
-5. Click **Start plotting**. Each verified lot triggers Zoom Extents. **Pause** keeps the queue. **Stop** finishes any submitted lot and ends the run. Review the result and save the drawing manually.
+5. Click **Start plotting**. LotTrace leaves the view at its current zoom. **Pause** keeps the queue. **Stop** finishes any submitted lot and ends the run. Review the result and save the drawing manually.
+
+## Drawing options
+
+- **Join & group each lot** is on by default. LotTrace checks the new boundary edges against the worksheet, joins separate sides into a single outline, and groups it with all new Model space objects from that TRY operation. An existing single outline needs no JOIN. If the sides occupy different layers or the result is ambiguous, plotting stops for review. Turn on group selection in AutoCAD to select the entire lot together.
+- **Highlight timberland** is off by default and works independently. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
+- Test with one lot first. Keep the drawing idle until the run finishes. A failed joining or grouping step may leave geometry in the drawing. Inspect it before retrying.
 
 ## Recovery
 

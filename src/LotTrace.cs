@@ -10,15 +10,19 @@ using System.Globalization;
 
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
-[assembly:System.Reflection.AssemblyDescription("Batch lot plotting from Excel to AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.5.1.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.5.1-beta")]
+[assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
+[assembly:System.Reflection.AssemblyVersion("0.6.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.6.0-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
         panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
         accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
-    ComboBox books,mode,batch;
+    ComboBox books,mode,batch,colors;
+    CheckBox groupLots,timber;
+    bool listing;
+    Button connect;
+    string ConnectedText {get{return "Connected  /  AutoCAD "+cad.Version;}}
     NumericUpDown first,last,startAt;
     Button after,skippedTab,allTab;
     List<Lot> visibleRows=new List<Lot>();
@@ -94,23 +98,22 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.5.1 Beta";
+        Text="LotTrace   |   v0.6.0 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("Batch lot plotting",190,13,220).ForeColor=accent;
-        TextAt("AutoCAD 2021     /     GE-Survey 2.17     /     v0.5.1 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.6.0 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
-        books=Drop(20,89,526);
-        books.SelectedIndexChanged+=async delegate{if(!busy) await LoadBook();};
-        Btn("Open workbook...",558,85,158,async delegate{
+        books=Drop(20,89,745);
+        books.DropDown+=delegate{RefreshDropdown();};
+        books.SelectedIndexChanged+=async delegate{if(!busy && !listing) await LoadBook();};
+        Btn("Open workbook...",778,85,182,async delegate{
             using(var d=new OpenFileDialog{Filter=ExcelSource.Filter})
                 if(d.ShowDialog(this)==DialogResult.OK) await RefreshBooks(d.FileName);
         });
-        Btn("Refresh open workbooks",728,85,232,async delegate{await RefreshBooks(null);});
         TextAt("WORKSHEETS",20,129,180,true).ForeColor=accent;
         mode=Drop(20,159,171,"All worksheets","Range");
         TextAt("From",208,159,47); first=PositionBox(258);
@@ -120,16 +123,16 @@ partial class MainWindow:Form {
         first.ValueChanged+=delegate{SelectSheets();};
         last.ValueChanged+=delegate{SelectSheets();};
         TextAt("AUTOCAD",519,129,98,true).ForeColor=accent;
-        cadState=TextAt("Not checked",620,129,337,true);
-        drawing=TextAt("Optional for scanning",519,158,275);
+        cadState=TextAt("Not connected",620,129,337,true);
+        drawing=TextAt("Optional for scanning",519,158,240);
         drawing.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
-        var check=Btn("Check drawing",806,154,154,async delegate{
+        connect=Btn("Connect to AutoCAD",770,154,190,async delegate{
             readyToPlot=false; Lock(true);cadState.Text="Checking...";
             try {
                 var previous=cad.Document;
-                drawing.Text=await Task.Run(()=>cad.Connect());
+                drawing.Text=await Task.Run(()=>cad.Connect(ChooseSession));
                 if(!Object.ReferenceEquals(previous,cad.Document))foreach(var row in lots.Where(l=>l.Status=="Plotted"))row.Set("Ready","Drawing changed");
-                readyToPlot=true;cadState.Text="Connected  /  Ready";cadState.ForeColor=mint;
+                connect.Text="Reconnect";readyToPlot=true;cadState.Text=ConnectedText;cadState.ForeColor=mint;
                 run.Bind(source==null?null:source.Handle,cad.Document);
                 Totals();Info("Model space contains "+cad.ObjectCount+" objects. Existing geometry will remain in place.");
             }catch(Exception e){
@@ -138,8 +141,8 @@ partial class MainWindow:Form {
                 Info(e.Message);
             }finally {Lock(false);}
         });
-        check.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        TextAt("Model tab  /  World UCS  /  Existing drawings allowed",519,192,440);
+        connect.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        TextAt("LotTrace selects the active drawing tab when you connect.",519,192,440);
         scan=Btn("Scan && validate",20,240,149,async delegate{await Run(false);},true);
         TextAt("Start at sheet",186,244,104);
         startAt=PositionBox(292);startAt.Top=244;
@@ -147,7 +150,7 @@ partial class MainWindow:Form {
             var next=PlotRun.Queue(lots,run.Furthest+1,1).FirstOrDefault();
             if(next==null){Info("No valid worksheets remain in this selection.");return;}
             startAt.Value=next.Number;
-            Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Click Check drawing first."));
+            Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Connect to AutoCAD first."));
         });
         TextAt("Lots per run",555,244,98);
         batch=Drop(655,244,104,"1","10","50","100","All");
@@ -155,7 +158,10 @@ partial class MainWindow:Form {
         plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
         pause=Btn("Pause",20,284,90,delegate{TogglePause();},false,false);
         stop=Btn("Stop",120,284,90,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
-        TextAt("Double-click a valid row to set up a single-lot run.",230,288,500);
+        groupLots=Add(new CheckBox{Text="Join && group each lot",Checked=true,BackColor=Color.FromArgb(44,53,67)},221,286,190,29,true);
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=groupLots.BackColor},418,286,181,29,true);
+        colors=Drop(608,287,154,"Green","Red","Yellow","Cyan","Blue","Magenta");
+        timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         allTab=Btn("All lots",20,335,107,delegate{ShowRows(false);},true,false);
@@ -196,7 +202,7 @@ partial class MainWindow:Form {
                 e.CellStyle.ForeColor=visibleRows[e.RowIndex].Status=="Skipped" || visibleRows[e.RowIndex].Status=="Unverified"?amber:mint;
         };
         bar=Add(new ProgressBar{Maximum=1000},20,555,940,5);
-        status=Add(new Label{Text="Open an Excel workbook or refresh the list of open workbooks.",BackColor=panel,Padding=new Padding(18,10,12,0)},0,572,980,54);
+        status=Add(new Label{Text="Choose an open workbook from the list or open a file. Double-click a valid row to select a single lot.",BackColor=panel,Padding=new Padding(18,10,12,0)},0,572,980,54);
         bar.Anchor=status.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
         FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Info("Wait for the operation to finish before closing. Stop takes effect between lots.");}};
         Band(50,76,panel);Band(127,98,panel);Band(227,100,Color.FromArgb(44,53,67));
@@ -215,6 +221,7 @@ partial class MainWindow:Form {
         first.Enabled=last.Enabled=!on && names.Length>0 && mode.SelectedIndex==1;
         first.Visible=last.Visible=mode.SelectedIndex==1;
         foreach(Control c in Controls)if(c is Label && (c.Text=="From" || c.Text=="To"))c.Visible=mode.SelectedIndex==1;
+        colors.Enabled=!on && timber.Checked;
         scan.Enabled=!on && chosen.Length>0;
         startAt.Enabled=!on && chosen.Length>0;
         after.Text=run.Furthest==0?"After last":"After #"+run.Furthest;
@@ -241,6 +248,34 @@ partial class MainWindow:Form {
             selection.Text=String.Format("{0:N0} of {1:N0} selected    |    {2}   -   {3}",chosen.Length,names.Length,names[chosen.First()],names[chosen.Last()]);
         } catch(Exception e){selection.ForeColor=amber;selection.Text=e.Message;}
         Lock(busy);
+    }
+    int ChooseSession(string[] labels){
+        if(InvokeRequired)return (int)Invoke(new Func<string[],int>(ChooseSession),new object[]{labels});
+        using(var picker=new Form{Text="Select AutoCAD session",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(470,100)}){
+            var list=new ComboBox{Left=15,Top=15,Width=440,DropDownStyle=ComboBoxStyle.DropDownList};
+            list.Items.AddRange(labels);list.SelectedIndex=0;
+            var ok=new Button{Text="Connect",Left=340,Top=55,Width=115,DialogResult=DialogResult.OK};
+            picker.Controls.AddRange(new Control[]{list,ok});picker.AcceptButton=ok;
+            return picker.ShowDialog(this)==DialogResult.OK?list.SelectedIndex:-1;
+        }
+    }
+    void RefreshDropdown(){
+        if(busy || listing)return;
+        listing=true;
+        try {
+            var list=excel.Refresh(null);
+            int index=list.FindIndex(b=>source!=null && Object.ReferenceEquals(b.Handle,source.Handle));
+            books.BeginUpdate();
+            try{
+                books.Items.Clear();books.Items.AddRange(list.ToArray());books.SelectedIndex=index;
+            }finally{books.EndUpdate();}
+            if(index<0 && source!=null){
+                names=new string[0];source=null;SelectSheets();
+            }
+            if(list.Count==0)Info("No visible Excel workbooks. Open a workbook first.");
+            else if(index<0)Info("Choose a workbook to load its worksheets.");
+        }catch(Exception e){Info(e.Message);}
+        finally{listing=false;}
     }
     async Task RefreshBooks(string file){
         string prefer=file??(source==null?"":source.Path);
@@ -304,6 +339,7 @@ partial class MainWindow:Form {
         await ProcessQueue(send,queue,total);
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total){
+        var options=new PlotOptions{Group=groupLots.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
         int done=0;
@@ -344,10 +380,10 @@ partial class MainWindow:Form {
                         }
                         await Task.Run(()=>{
                             var fresh=ExcelSource.Read(source,lot.Number-1,lot.Sheet);
-                            if(fresh.Status!="Ready" || fresh.Id!=lot.Id || !fresh.Pairs.SequenceEqual(lot.Pairs)) throw new Exception("Excel data changed for "+lot.Sheet+". Scan again.");
+                            if(fresh.Status!="Ready" || fresh.Id!=lot.Id || fresh.Timberland!=lot.Timberland || !fresh.Pairs.SequenceEqual(lot.Pairs)) throw new Exception("Excel data changed for "+lot.Sheet+". Scan again.");
                             if(cancel)return;
                             attempted=fresh;
-                            cad.Plot(fresh,()=>cancel);
+                            cad.Plot(fresh,()=>cancel,options);
                         });
                     }catch(Exception error){
                         if(!Cad.CanRetry(error,attempted))throw;
@@ -373,7 +409,7 @@ partial class MainWindow:Form {
                             Info("Paused before "+at+". Return AutoCAD to the command prompt, finish any Excel edit, then click Resume.");
                             while(paused && !cancel)await Task.Delay(100);
                         }
-                        cadState.Text="Connected  /  Ready";cadState.ForeColor=mint;
+                        cadState.Text=ConnectedText;cadState.ForeColor=mint;
                         timer.Start();
                         continue;
                     }
@@ -399,18 +435,13 @@ partial class MainWindow:Form {
             if(send && done<queue.Count){
                 var current=queue[done];
                 if(current.Status=="Unverified")current.Details=e.Message+" Check F2.";
-                readyToPlot=false;cadState.Text="Check drawing before continuing";cadState.ForeColor=amber;
+                readyToPlot=false;cadState.Text="Reconnect before continuing";cadState.ForeColor=amber;
                 if(current.Status=="Unverified"){
                     scanned=false;
                     Info("Sheet #"+current.Number+" may already be drawn. Inspect AutoCAD and F2 before rescanning. "+e.Message);
                     return;
                 }
-                if(current.Status=="Plotted" && current.Details.Contains("Zoom Extents failed")){
-                    var next=PlotRun.Queue(lots,current.Number+1,1).FirstOrDefault();
-                    if(next!=null)startAt.Value=next.Number;
-                    Info(e.Message+(next==null?" No further lots.":" Check drawing to continue at #"+next.Number+"."));
-                    return;
-                }
+
             }
             Info("Stopped. "+e.Message);
         }finally {running=false;Totals();Lock(false);}

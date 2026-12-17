@@ -39,6 +39,7 @@ public class Lot {
     public int Number {get;set;}
     public string Sheet {get;set;}
     public string Id {get;set;}
+    public bool Timberland {get;private set;}
     public int Corners {get;set;}
     public string Status {get;set;}
     public string Details {get;set;}
@@ -65,6 +66,7 @@ public class Lot {
     }
     // Coordinates and row numbers are 1-based, as in Excel.
     public Lot Read(Func<int,int,object> cell,int rows,int cols) {
+        Timberland=Regex.IsMatch(Str(cell(8,3)),@"\Atimber\s*land\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         Id=Str(cell(7,3));
         int expected;
         if(!int.TryParse(Str(cell(25,3)),out expected) || expected<3 || expected>rows)
