@@ -11,8 +11,8 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.7.1.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.7.1-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.7.2.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.7.2-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
@@ -29,7 +29,7 @@ partial class MainWindow:Form {
     Button connect;
     string ConnectedText {get{return "Connected  /  AutoCAD "+cad.Version;}}
     NumericUpDown first,last,startAt;
-    Button after,errorTab,incompleteTab,allTab;
+    Button after,readyTab,errorTab,incompleteTab,allTab;
     List<Lot> visibleRows=new List<Lot>();
     readonly PlotRun run=new PlotRun();
     string tab="All";
@@ -103,14 +103,14 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.7.1 Beta";
+        Text="LotTrace   |   v0.7.2 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.7.1 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.7.2 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
         books=Drop(20,89,432);
         TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",468,58,283,true).ForeColor=accent;
@@ -139,7 +139,7 @@ partial class MainWindow:Form {
             try {
                 var previous=cad.Document;
                 drawing.Text=await Task.Run(()=>cad.Connect(ChooseSession));
-                if(!Object.ReferenceEquals(previous,cad.Document))foreach(var row in lots.Where(l=>l.Status=="Plotted"))row.Set("Ready","Drawing changed");
+                if(!Object.ReferenceEquals(previous,cad.Document))foreach(var row in lots.Where(l=>l.Status=="Plotted"))row.Set(row.ManualOnly?"Error":"Ready","Drawing changed");
                 connect.Text="Reconnect";readyToPlot=true;cadState.Text=ConnectedText;cadState.ForeColor=mint;
                 run.Bind(source==null?null:source.Handle,cad.Document);
                 Totals();Info("Model space contains "+cad.ObjectCount+" objects. Existing geometry will remain in place.");
@@ -180,9 +180,10 @@ partial class MainWindow:Form {
         export=Btn("Export CSV",784,284,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         allTab=Btn("All lots",20,335,107,delegate{ShowRows("All");},true,false);
-        errorTab=Btn("Error",133,335,117,delegate{ShowRows("Error");},false,false);
-        incompleteTab=Btn("Incomplete",256,335,163,delegate{ShowRows("Incomplete");},false,false);
-        summary=TextAt("",430,339,530,true);
+        readyTab=Btn("Ready",133,335,120,delegate{ShowRows("Ready");},false,false);
+        errorTab=Btn("Error",259,335,110,delegate{ShowRows("Error");},false,false);
+        incompleteTab=Btn("Incomplete",375,335,151,delegate{ShowRows("Incomplete");},false,false);
+        summary=TextAt("",536,339,424,true);
         grid=Add(new DataGridView{ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
             RowHeadersVisible=false,BackgroundColor=field,BorderStyle=BorderStyle.None,
             MultiSelect=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoGenerateColumns=false,VirtualMode=true,
@@ -259,10 +260,11 @@ partial class MainWindow:Form {
         startAt.Enabled=!busy && !SelectedMode && chosen.Length>0;
         after.Enabled=!busy && !SelectedMode && scanned && exclusionValid && tab=="All" && run.Furthest>0 &&
             run.Furthest+1>=startAt.Minimum && run.Furthest<startAt.Maximum;
-        plot.Enabled=!busy && readyToPlot && scanned && exclusionValid && tab=="All" &&
-            lots.Any(l=>l.Eligible && (!SelectedMode || highlighted.Contains(l.Number)));
+        plot.Enabled=!busy && readyToPlot && scanned && exclusionValid &&
+            (SelectedMode ? visibleRows.Any(l=>l.Selectable && highlighted.Contains(l.Number)) :
+                (tab=="All" || tab=="Ready") && visibleRows.Any(l=>l.Eligible));
         export.Enabled=!busy && exclusionValid && visibleRows.Count>0;
-        plot.Text=SelectedMode?"Plot selected ("+lots.Count(l=>l.Eligible && highlighted.Contains(l.Number))+")":"Start plotting";
+        plot.Text=SelectedMode?"Plot selected ("+visibleRows.Count(l=>l.Selectable && highlighted.Contains(l.Number))+")":"Start plotting";
     }
     void Lock(bool on){
         busy=on;
@@ -354,7 +356,9 @@ partial class MainWindow:Form {
     }
     void ShowRows(string view){
         tab=view;
+        if(tab=="Error")Info("For lots flagged in Remarks, choose Selected and highlight the rows to plot. Invalid geometry stays blocked.");
         allTab.BackColor=tab=="All"?blue:line;
+        readyTab.BackColor=tab=="Ready"?blue:line;
         errorTab.BackColor=tab=="Error"?blue:line;
         incompleteTab.BackColor=tab=="Incomplete"?blue:line;
         grid.RowCount=0;
@@ -362,10 +366,11 @@ partial class MainWindow:Form {
     }
     void Totals(){
         visibleRows=PlotRun.Filter(lots,tab);
-        errorTab.Text="Error ("+lots.Count(l=>l.Status=="Error" || l.Status=="Unverified")+")";
+        readyTab.Text="Ready ("+lots.Count(l=>l.DisplayStatus=="Ready")+")";
+        errorTab.Text="Error ("+lots.Count(l=>l.DisplayStatus=="Error" || l.Status=="Unverified")+")";
         incompleteTab.Text="Incomplete ("+lots.Count(l=>l.Status=="Incomplete")+")";
         allTab.Text="All ("+lots.Count+")";
-        summary.Text="Plotted this run   "+run.Verified+"     Verified   "+lots.Count(l=>l.Status=="Plotted")+
+        summary.Text="Run  "+run.Verified+"     Verified   "+lots.Count(l=>l.Status=="Plotted")+
             "     Excluded   "+lots.Count(l=>l.Excluded);
         grid.RowCount=visibleRows.Count;grid.Invalidate();
         export.Text=tab=="All"?"Export CSV":"Export "+tab+" CSV";
@@ -374,7 +379,7 @@ partial class MainWindow:Form {
         if(!exclusionValid)return;
         if(!send) ClearScan();
         int limit=batch.Text=="All" || SelectedMode?int.MaxValue:int.Parse(batch.Text);
-        var queue=PlotRun.Queue(lots,(int)startAt.Value,limit,SelectedMode?Highlighted():null);
+        var queue=PlotRun.Queue(visibleRows,(int)startAt.Value,limit,SelectedMode?Highlighted():null);
         int total=send?queue.Count:chosen.Length;
         if(send){
             if(SelectedMode && total==0){Info("Select eligible rows in All first.");return;}
@@ -383,12 +388,16 @@ partial class MainWindow:Form {
             string prompt="Plot "+total+" lot(s) in "+drawing.Text+"?\r\nFirst: #"+queue[0].Number+"  Lot "+queue[0].Id+
                 "     Last: #"+queue.Last().Number+"  Lot "+queue.Last().Id+
                 "\r\n\r\nPreviously plotted lots are included. Existing geometry will not be removed. Delete unwanted copies before proceeding.\r\n\r\nKeep AutoCAD and Excel idle until the run ends.";
+            var warnings=queue.Where(l=>l.ManualOnly).ToArray();
+            if(warnings.Length>0)
+                prompt="WARNING: "+warnings.Length+" explicitly selected lot(s) marked ERROR in Remarks.\r\nLots: "+
+                    String.Join(", ",warnings.Take(12).Select(l=>l.Id))+(warnings.Length>12?" ...":"")+"\r\n\r\n"+prompt;
             if(MessageBox.Show(prompt,Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
             run.Start();Totals();
         }
-        await ProcessQueue(send,queue,total);
+        await ProcessQueue(send,queue,total,new HashSet<Lot>(queue.Where(l=>SelectedMode && l.ManualOnly)));
     }
-    async Task ProcessQueue(bool send,List<Lot> queue,int total){
+    async Task ProcessQueue(bool send,List<Lot> queue,int total,HashSet<Lot> approved=null){
         var options=new PlotOptions{TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
@@ -411,7 +420,7 @@ partial class MainWindow:Form {
                             int index=chosen[k];
                             var lot=ExcelSource.Read(source,index,names[index]);
                             lot.Excluded=exclusions.Contains(lot.Number);
-                            if(lot.Status=="Ready"&&!ids.Add(lot.Id))lot.Set("Error","Duplicate lot number in selection");
+                            if(lot.Selectable && !ids.Add(lot.Id)){lot.ManualOnly=false;lot.Set("Error","Duplicate lot number in selection");}
                             result.Add(lot);
                         }
                         return result;
@@ -431,6 +440,8 @@ partial class MainWindow:Form {
                         }
                         await Task.Run(()=>{
                             var fresh=ExcelSource.Read(source,lot.Number-1,lot.Sheet);
+                            if(approved!=null && approved.Contains(lot) && fresh.ManualOnly && fresh.RemarkCell==lot.RemarkCell)
+                                fresh.Set("Ready",fresh.Details);
                             if(fresh.Status=="Error" || fresh.Status=="Incomplete"){
                                 attempted=fresh;
                                 return;
@@ -445,6 +456,8 @@ partial class MainWindow:Form {
                         retryPending=true;
                     }finally{
                         if(attempted!=null && attempted.Status!="Ready"){
+                            lot.ManualOnly=attempted.ManualOnly;
+                            lot.RemarkCell=attempted.RemarkCell;
                             lot.Set(attempted.Status,attempted.Details);
                             run.Record(lot);
                         }
@@ -499,7 +512,7 @@ partial class MainWindow:Form {
 
             }
             Info("Stopped. "+e.Message);
-        }finally {running=false;Totals();Lock(false);}
+        }finally {running=false;Totals();grid.ClearSelection();Lock(false);}
     }
     void Export(){
         using(var d=new SaveFileDialog{Filter="CSV report (*.csv)|*.csv",FileName=("LotTrace-"+tab+"-")+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".csv"}){

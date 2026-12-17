@@ -41,11 +41,11 @@ public class PlotRun {
         Furthest=Math.Max(Furthest,lot.Number);
     }
     public static List<Lot> Queue(IEnumerable<Lot> rows,int start,int limit,ISet<int> selected=null){
-        return rows.Where(l=>l.Eligible && (selected==null?l.Number>=start:selected.Contains(l.Number)))
+        return rows.Where(l=>selected==null ? l.Eligible && l.Number>=start : l.Selectable && selected.Contains(l.Number))
             .Take(limit).ToList();
     }
     public static List<Lot> Filter(List<Lot> rows,string tab){
-        return tab=="All"?rows:rows.Where(l=>l.Status==tab || (tab=="Error" && l.Status=="Unverified")).ToList();
+        return tab=="All"?rows:rows.Where(l=>l.DisplayStatus==tab || (tab=="Error" && l.Status=="Unverified")).ToList();
     }
 }
 
@@ -57,9 +57,12 @@ public class Lot {
     public int Corners {get;set;}
     public string Status {get;set;}
     public bool Excluded;
-    public bool Eligible {get{return !Excluded && (Status=="Ready" || Status=="Plotted");}}
-    public string DisplayStatus {get{return Excluded && Status=="Ready"?"Excluded":Status;}}
-    public string DisplayDetails {get{return (Excluded?"Excluded from plotting | ":"")+Details;}}
+    public string RemarkCell;
+    public bool ManualOnly;
+    public bool Selectable {get{return Eligible || (!Excluded && ManualOnly && (Status=="Error" || Status=="Plotted"));}}
+    public bool Eligible {get{return !ManualOnly && !Excluded && (Status=="Ready" || Status=="Plotted");}}
+    public string DisplayStatus {get{return ManualOnly && Status=="Plotted"?"Error":Excluded && Status=="Ready"?"Excluded":Status;}}
+    public string DisplayDetails {get{return (Excluded?"Excluded from plotting | ":"")+(ManualOnly?"Can only be plotted if explicitly selected (Plot scope: Selected). "+(Status=="Plotted"?"Plotted | ":""):"")+Details;}}
     public string Details {get;set;}
     public List<string> Pairs=new List<string>();
     public List<double[]> XY=new List<double[]>();
@@ -84,6 +87,14 @@ public class Lot {
     }
     // Coordinates and row numbers are 1-based, as in Excel.
     public Lot Read(Func<int,int,object> cell,int rows,int cols) {
+        Validate(cell,rows,cols);
+        if(RemarkCell!=null){
+            ManualOnly=Status=="Ready";
+            Set("Error","Remarks "+RemarkCell+" marked error | "+Details);
+        }
+        return this;
+    }
+    Lot Validate(Func<int,int,object> cell,int rows,int cols){
         Timberland=Regex.IsMatch(Str(cell(8,3)),@"\Atimber\s*land\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         Id=Str(cell(7,3));
         int expected;
@@ -100,7 +111,7 @@ public class Lot {
                 for(int k=r+1;k<=rows;k++){
                     var remark=Str(cell(k,c));
                     if(Regex.IsMatch(remark,@"\berrors?\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
-                        return Set("Error","Remarks "+Column(c)+k+" marked error");
+                        RemarkCell=Column(c)+k;
                 }
             }
             if(text.Equals("For Plotting",StringComparison.OrdinalIgnoreCase)){
