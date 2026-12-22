@@ -103,11 +103,7 @@ partial class MainWindow:Form {
     }
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);
-        var g=e.Graphics;
-        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        var p=new[]{new Point(26,17),new Point(50,13),new Point(45,33),new Point(21,37)};
-        using(var pen=new Pen(Color.FromArgb(0,166,255),3))g.DrawPolygon(pen,p);
-        for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.MidnightBlue,p[i].X-3,p[i].Y-3,6,6);
+        ParcelMark.Draw(e.Graphics,16,14,41,false);
     }
     internal MainWindow(){
         Text="LotTrace   |   v0.8.1 Beta";
