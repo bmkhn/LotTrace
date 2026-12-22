@@ -2,6 +2,10 @@
 
 **Plot survey lots from Excel in AutoCAD.** LotTrace checks coordinate pairs, submits valid lots through the GE-Survey `TRY` command, and verifies the new XY boundaries. It runs locally on Windows through COM, without an AI service, clipboard access, or simulated typing.
 
+![LotTrace showing nine sample worksheets, review tabs and the next step to connect to AutoCAD](assets/review.png)
+
+The examples use fictional lots. The review above shows both error options turned on. They start off by default.
+
 ## Build and run
 
 Use 64-bit Windows with .NET Framework 4.8, desktop Excel, and a running AutoCAD installation that exposes Windows COM automation. LotTrace discovers registered AutoCAD versions and displays the connected version. GE-Survey must accept the sequence `TRY`, numeric lot ID, Easting/Northing pairs, then `C`. A matching command name alone does not guarantee the same prompts or output.
@@ -14,6 +18,14 @@ Open Windows PowerShell in the repository folder.
 ```
 
 The build produces a single Windows executable. No workbook or drawing is bundled. To run the offline checks, use `.\test.ps1`. These use synthetic coordinates and simulated applications. Check one known lot in a test drawing before running a production batch.
+
+## Follow the next step
+
+After 10 seconds of inactivity in the active window, LotTrace outlines one control in teal and shows a hint below the progress bar. Move the mouse, click or type to dismiss it. The hint returns after another idle period and adapts to your progress.
+
+The usual steps are **Open workbook**, **Scan & validate**, **Connect to AutoCAD** and **Start plotting**. You can connect earlier. Hints pause while LotTrace is working and leave error messages visible.
+
+![The scan button outlined in teal with the step 2 hint below the progress bar](assets/scan.png)
 
 ## Prepare a worksheet
 
@@ -51,7 +63,7 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 ## Drawing options
 
 - LotTrace checks the boundary edges against the worksheet and leaves the original GE-Survey entities and handles intact. It does not merge or replace objects.
-- **Highlight errors** is optional. It colors the boundary of an included Remarks error red, taking priority over timberland highlighting. It works with either inclusion method and never authorizes plotting by itself.
+- **Highlight errors** becomes available when you check **Include error remarks**. It colors flagged boundaries red, overriding the timberland color. Clearing the parent option also clears and disables the highlight. To highlight only specific flagged lots, enable both options and use **Selected**.
 - **Highlight timberland** is off by default and works independently. The count covers all scanned worksheets marked timberland, including excluded and incomplete lots, across all tabs. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
 - Test with one lot first. Keep the drawing idle until the run finishes. An interrupted command may leave geometry in the drawing. Inspect it before retrying.
 

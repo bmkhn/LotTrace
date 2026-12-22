@@ -11,8 +11,8 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.8.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.8.0-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.8.1.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.8.1-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(19,34,57), blue=Color.FromArgb(0,99,85),
@@ -110,7 +110,7 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.MidnightBlue,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.8.0 Beta";
+        Text="LotTrace   |   v0.8.1 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         DoubleBuffered=true;
         Font=new Font("Segoe UI",10); ForeColor=ink;
@@ -118,7 +118,7 @@ partial class MainWindow:Form {
         ClientSize=new Size(1080,642);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         var brand=TextAt("LotTrace",64,9,112,true);brand.Height=36;brand.Font=new Font("Segoe UI",16,FontStyle.Bold);
-        TextAt("v0.8.0 Beta",180,14,88).TextAlign=ContentAlignment.MiddleLeft;
+        TextAt("v0.8.1 Beta",180,14,88).TextAlign=ContentAlignment.MiddleLeft;
         TextAt("Workbook",18,65,200,true).Font=heading;
         books=Drop(18,96,288);
         TextAt("Exclude sheets",18,246,100);
@@ -126,7 +126,7 @@ partial class MainWindow:Form {
         exclude.TextChanged+=delegate{ApplyExclusions();};
         books.DropDown+=delegate{RefreshDropdown();};
         books.SelectedIndexChanged+=async delegate{if(!busy && !listing) await LoadBook();};
-        Btn("Open workbook...",18,132,170,async delegate{
+        openBook=Btn("Open workbook...",18,132,170,async delegate{
             using(var d=new OpenFileDialog{Filter=ExcelSource.Filter})
                 if(d.ShowDialog(this)==DialogResult.OK) await RefreshBooks(d.FileName);
         });
@@ -154,7 +154,7 @@ partial class MainWindow:Form {
             }catch(Exception e){
                 cadState.Text=cad.Attached?"Connected  /  Plotting blocked":"Connection not confirmed";
                 cadState.ForeColor=amber;drawing.Text=cad.Target??"Check AutoCAD";
-                Info(e.Message);
+                Info(e.Message,true);
             }finally {Lock(false);}
         });
         TextAt("Plot settings",18,445,210,true).Font=heading;
@@ -185,9 +185,10 @@ partial class MainWindow:Form {
         includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},18,581,285,29,true);
         includeErrors.CheckedChanged+=delegate{
             UpdateActions();
+            SyncErrorOption();
             Info(includeErrors.Checked?"Valid lots flagged in Remarks are eligible in every plot scope. Review the confirmation before plotting.":"Remarks errors require explicit selection in Selected mode.");
         };
-        highlightErrors=Add(new CheckBox{Text="Highlight errors",BackColor=timber.BackColor},18,610,285,29,true);
+        highlightErrors=Add(new CheckBox{Text="Highlight errors",BackColor=timber.BackColor},46,610,149,29,true);
         highlightErrors.CheckedChanged+=delegate{
             if(highlightErrors.Checked)Info("Included Remarks errors use red boundaries, including timberland lots. This setting does not enable plotting.");
         };
@@ -242,13 +243,14 @@ partial class MainWindow:Form {
         bar.Anchor=status.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
         FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Info("Wait for the operation to finish before closing. Stop takes effect between lots.");}};
         StyleLayout();
+        SetupHints();
         SelectSheets();
     }
     void TogglePause(){
         paused=!paused;pause.Text=paused?"Resume":"Pause";
         Info(paused?"Pausing after current work.":"Resuming...");
     }
-    void Info(string message){status.Text=message;}
+    void Info(string message,bool urgent=false){ResetHint();holdMessage=urgent;status.Text=message;}
     HashSet<int> Highlighted(){
         return new HashSet<int>(grid.SelectedRows.Cast<DataGridViewRow>()
             .Where(row=>row.Index>=0 && row.Index<visibleRows.Count).Select(row=>visibleRows[row.Index].Number));
@@ -261,7 +263,7 @@ partial class MainWindow:Form {
             Totals();UpdateActions();
             Info(exclusions.Count+" worksheet(s) excluded. Edit the Exclude sheets field to change the list.");
         }catch(ArgumentException e){
-            exclusionValid=false;exclude.ForeColor=amber;UpdateActions();Info(e.Message);
+            exclusionValid=false;exclude.ForeColor=amber;UpdateActions();Info(e.Message,true);
         }
     }
     void UpdateActions(){
@@ -279,12 +281,14 @@ partial class MainWindow:Form {
         plot.Text=SelectedMode?"Plot selected ("+visibleRows.Count(l=>l.Selectable && highlighted.Contains(l.Number))+")":"Start plotting";
     }
     void Lock(bool on){
+        ResetHint();
         busy=on;
         foreach(var input in inputs)input.Enabled=!on;
         first.Enabled=last.Enabled=!on && names.Length>0 && mode.SelectedIndex==1;
         first.Visible=last.Visible=mode.SelectedIndex==1;
         selection.Top=mode.SelectedIndex==1?277:207;
         foreach(Control c in Controls)if(c is Label && (c.Text=="From" || c.Text=="To"))c.Visible=mode.SelectedIndex==1;
+        SyncErrorOption();
         colors.Enabled=!on && timber.Checked;
         exclude.Enabled=!on && names.Length>0;
         after.Text=run.Furthest==0?"After last":"After #"+run.Furthest;
@@ -335,7 +339,7 @@ partial class MainWindow:Form {
             }
             if(list.Count==0)Info("No visible Excel workbooks. Open a workbook first.");
             else if(index<0)Info("Choose a workbook to load its worksheets.");
-        }catch(Exception e){Info(e.Message);}
+        }catch(Exception e){Info(e.Message,true);}
         finally{listing=false;}
     }
     async Task RefreshBooks(string file){
@@ -349,7 +353,7 @@ partial class MainWindow:Form {
             if(index<0 && file!=null)throw new Exception("File opened under another path. Select the workbook from the list.");
             if(list.Count==0)throw new Exception("No visible workbooks found.");
             books.SelectedIndex=Math.Max(0,index);
-        } catch(Exception e){Info(e.Message);return;}
+        } catch(Exception e){Info(e.Message,true);return;}
         finally {Lock(false);}
         await LoadBook();
     }
@@ -364,7 +368,7 @@ partial class MainWindow:Form {
             first.Maximum=last.Maximum=Math.Max(1,names.Length);
             first.Value=1; last.Value=last.Maximum;
             Info("Range uses worksheet positions starting at 1. Hidden worksheets are included.");
-        }catch(Exception e){Info(e.Message);}
+        }catch(Exception e){Info(e.Message,true);}
         finally{SelectSheets();Lock(false);}
     }
     void ShowRows(string view){
@@ -409,7 +413,7 @@ partial class MainWindow:Form {
         await ProcessQueue(send,queue,total,new HashSet<Lot>(queue.Where(l=>(SelectedMode || includeErrors.Checked) && l.ManualOnly)));
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total,HashSet<Lot> approved=null){
-        var options=new PlotOptions{HighlightErrors=highlightErrors.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
+        var options=new PlotOptions{HighlightErrors=includeErrors.Checked && highlightErrors.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
         int done=0;
@@ -517,12 +521,12 @@ partial class MainWindow:Form {
                 readyToPlot=false;cadState.Text="Reconnect before continuing";cadState.ForeColor=amber;
                 if(current.Status=="Unverified"){
                     scanned=false;
-                    Info("Sheet #"+current.Number+" may already be drawn. Inspect AutoCAD and F2 before rescanning. "+e.Message);
+                    Info("Sheet #"+current.Number+" may already be drawn. Inspect AutoCAD and F2 before rescanning. "+e.Message,true);
                     return;
                 }
 
             }
-            Info("Stopped. "+e.Message);
+            Info("Stopped. "+e.Message,true);
         }finally {running=false;Totals();grid.ClearSelection();Lock(false);}
     }
     void Export(){
@@ -532,7 +536,7 @@ partial class MainWindow:Form {
                 if(!Path.GetExtension(d.FileName).Equals(".csv",StringComparison.OrdinalIgnoreCase))throw new Exception("Choose a CSV filename.");
                 File.WriteAllLines(d.FileName,new[]{"Position,Worksheet,Lot,Corners,Status,Details"}.Concat(visibleRows.Select(l=>l.Csv())),new System.Text.UTF8Encoding(true));
                 Info("Report saved to "+d.FileName);
-            }catch(Exception e){Info(e.Message);}
+            }catch(Exception e){Info(e.Message,true);}
         }
     }
 }

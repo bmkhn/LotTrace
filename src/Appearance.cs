@@ -34,8 +34,15 @@ partial class MainWindow {
     void StyleLayout(){
         var side=Add(new Panel{BackColor=panel},0,54,324,ClientSize.Height-54);
         side.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left;
+        sidebar=side;
         side.SendToBack();
         side.Paint+=(s,e)=>{
+            DrawHint(e.Graphics,side.Top);
+            int yMid=highlightErrors.Top-side.Top+highlightErrors.Height/2;
+            using(var branch=new Pen(highlightErrors.Enabled?blue:Color.Silver,2)){
+                e.Graphics.DrawLines(branch,new[]{new Point(24,includeErrors.Bottom-side.Top),new Point(24,yMid),new Point(40,yMid)});
+            }
+            e.Graphics.FillRectangle(highlightErrors.Enabled?Brushes.Red:Brushes.LightGray,201,yMid-6,12,12);
             using(var pen=new Pen(line)){
                 e.Graphics.DrawLine(pen,323,0,323,side.Height);
                 foreach(int y in new[]{254,385})e.Graphics.DrawLine(pen,18,y,306,y);

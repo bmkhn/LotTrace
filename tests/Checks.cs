@@ -9,6 +9,16 @@ partial class MainWindow {
         public TestRange this[string first,string last]{get{return this;}}
     }
     public void TestSelection(){
+        CheckIdle(9999);
+        if(suggested!=null)throw new Exception("Early guidance");
+        CheckIdle(10000);
+        if(suggested!=openBook || highlightErrors.Enabled)throw new Exception("Initial guidance");
+        ResetHint();
+        CheckIdle(10000);
+        if(suggested!=openBook)throw new Exception("Repeated guidance");
+        Info("Check drawing",true);CheckIdle(10000);
+        if(suggested!=null)throw new Exception("Urgent message covered");
+        Info("Ready");
         foreach(int width in new[]{1080,1350,1080}){
             ClientSize=new System.Drawing.Size(width,642);
             if(grid.Left<324 || grid.Bottom>=scan.Top || scan.Right>=plot.Left ||
@@ -22,9 +32,20 @@ partial class MainWindow {
             throw new Exception("Plot scope or exclusions overlap");
         names=new[]{"One","Two","Three","Four"};
         SelectSheets();
+        Suggest();
+        if(suggested!=scan)throw new Exception("Scan guidance");
+        Lock(true);Suggest();
+        if(suggested!=null)throw new Exception("Busy guidance");
+        Lock(false);
         for(int n=1;n<=4;n++)lots.Add(new Lot{Number=n,Status=n==2?"Error":n==3?"Incomplete":"Ready"});
-        scanned=readyToPlot=true;
+        scanned=true;
+        Totals();Lock(false);Suggest();
+        if(suggested!=connect)throw new Exception("Connection guidance");
+        readyToPlot=true;
         Totals();Lock(false);
+        Suggest();
+        if(suggested!=plot)throw new Exception("Plot guidance");
+        Console.WriteLine("PASS idle timing, repetition, priority and all four steps");
         grid.ClearSelection();batch.SelectedIndex=5;
         if(plot.Enabled)throw new Exception("Unexpected initial selection");
         grid.Rows[0].Selected=true;grid.Rows[3].Selected=true;
@@ -40,8 +61,14 @@ partial class MainWindow {
         batch.SelectedIndex=4;
         if(plot.Enabled)throw new Exception("Automatic error enabled");
         includeErrors.Checked=true;
+        if(!highlightErrors.Enabled || highlightErrors.Left<=includeErrors.Left)throw new Exception("Nested highlight");
+        highlightErrors.Checked=true;
+        Lock(true);
+        if(highlightErrors.Enabled)throw new Exception("Busy highlight");
+        Lock(false);
         if(!plot.Enabled)throw new Exception("All scope override not enabled");
         includeErrors.Checked=false;
+        if(highlightErrors.Enabled || highlightErrors.Checked)throw new Exception("Highlight reset");
         if(plot.Enabled)throw new Exception("Override not cleared");
         ShowRows("Ready");
         if(visibleRows.Count!=2 || !plot.Enabled)throw new Exception("Ready tab");
