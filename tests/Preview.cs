@@ -19,7 +19,7 @@ partial class MainWindow {
         listing=false;
         names=Enumerable.Range(1001,9).Select(i=>i.ToString()).ToArray();
         SelectSheets();
-        Suggest();CaptureImage("scan");
+        Suggest();CaptureImage("lottrace-scan");
         ResetHint();
         for(int i=0;i<names.Length;i++){
             var row=new Lot{Number=i+1,Sheet=names[i],Id=names[i],Corners=4+i%4};
@@ -31,7 +31,7 @@ partial class MainWindow {
         scanned=true;bar.Value=1000;
         includeErrors.Checked=true;highlightErrors.Checked=true;
         Totals();grid.ClearSelection();Lock(false);
-        Suggest();CaptureImage("review");
+        Suggest();CaptureImage("lottrace-review");
     }
     void CaptureImage(string name){
         using(var b=new Bitmap(ClientSize.Width,ClientSize.Height)){
