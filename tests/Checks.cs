@@ -9,14 +9,14 @@ partial class MainWindow {
         public TestRange this[string first,string last]{get{return this;}}
     }
     public void TestSelection(){
-        CheckIdle(9999);
+        CheckIdle(4999);
         if(suggested!=null)throw new Exception("Early guidance");
-        CheckIdle(10000);
+        CheckIdle(5000);
         if(suggested!=openBook || highlightErrors.Enabled)throw new Exception("Initial guidance");
         ResetHint();
-        CheckIdle(10000);
+        CheckIdle(5000);
         if(suggested!=openBook)throw new Exception("Repeated guidance");
-        Info("Check drawing",true);CheckIdle(10000);
+        Info("Check drawing",true);CheckIdle(5000);
         if(suggested!=null)throw new Exception("Urgent message covered");
         Info("Ready");
         foreach(int width in new[]{1080,1350,1080}){
