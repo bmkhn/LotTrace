@@ -21,16 +21,6 @@ partial class MainWindow {
             }
         }
     }
-    static void ActionIcon(Button b,string symbol){
-        var icon=new Bitmap(23,22);
-        using(var g=Graphics.FromImage(icon))
-        using(var font=new Font("Segoe MDL2 Assets",11))
-        using(var brush=new SolidBrush(b.ForeColor))
-            g.DrawString(symbol,font,brush,0,1);
-        b.Image=icon;
-        b.TextImageRelation=TextImageRelation.ImageBeforeText;
-        b.Disposed+=delegate{icon.Dispose();};
-    }
     void StyleLayout(){
         var side=Add(new Panel{BackColor=panel},0,54,324,ClientSize.Height-54);
         side.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left;
@@ -56,13 +46,13 @@ partial class MainWindow {
         grid.ColumnHeadersDefaultCellStyle.Font=new Font(Font,FontStyle.Bold);
         grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=panel;
         grid.ColumnHeadersDefaultCellStyle.SelectionForeColor=ink;
-        ActionIcon(scan,"\uE721");
-        ActionIcon(plot,"\uE768");
-        ActionIcon(pause,"\uE769");
-        ActionIcon(stop,"\uE71A");
-        ActionIcon(connect,"\uE703");
-        foreach(Control control in Controls)
-            if(control is Button && control.Text=="Open workbook...")ActionIcon((Button)control,"\uE8E5");
+        StyleButton(scan,"\uE721");
+        StyleButton(plot,"\uE768");
+        StyleButton(pause,"\uE769");
+        StyleButton(stop,"\uE71A");
+        StyleButton(connect,"\uE703");
+        StyleButton(openBook,"\uE8E5");
+        StyleButton(export);StyleButton(after);StyleButton(excludeRows);
         grid.DefaultCellStyle.Padding=new Padding(6,0,0,0);
         grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
