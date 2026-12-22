@@ -22,10 +22,10 @@ partial class MainWindow {
         b.MouseDown+=(s,e)=>{down=e.Button==MouseButtons.Left;b.Invalidate();};
         b.MouseUp+=delegate{down=false;b.Invalidate();};
         b.Paint+=(s,e)=>{
-            bool guide=b==suggested;
-            bool filled=guide || (b==plot && b.Enabled);
-            var bg=filled?blue:b.BackColor;
-            if(!guide && hover && b.Enabled)bg=down?ControlPaint.Dark(b.FlatAppearance.MouseOverBackColor,0.1f):b.FlatAppearance.MouseOverBackColor;
+            bool guide=pulseOn && b==suggested;
+            bool filled=guide || (b==plot && b.Enabled && b!=suggested);
+            var bg=filled?blue:b==suggested?field:b.BackColor;
+            if(b!=suggested && hover && b.Enabled)bg=down?ControlPaint.Dark(b.FlatAppearance.MouseOverBackColor,0.1f):b.FlatAppearance.MouseOverBackColor;
             var fg=filled?Color.White:b.Enabled?ink:Color.FromArgb(99,114,133);
             var g=e.Graphics;
             g.Clear(guide?Color.FromArgb(195,239,224):b.Left<324?panel:field);
@@ -56,12 +56,12 @@ partial class MainWindow {
     }
 
     void DrawHint(Graphics g,int offset){
-        if(suggested==null || (suggested.Left<324)!=(offset!=0))return;
+        if(!pulseOn || suggested==null || (suggested.Left<324)!=(offset!=0))return;
         var r=suggested.Bounds;
         r.Offset(0,-offset);
         var state=g.Save();
         g.SmoothingMode=SmoothingMode.AntiAlias;
-        double strength=0.45+1.55*Glow(glowTime.ElapsedMilliseconds);
+        const double strength=1.1;
         for(int i=6;i>0;i--){
             using(var path=Rounded(Rectangle.Inflate(r,i,i),7+i))
             using(var fill=new SolidBrush(Color.FromArgb((int)((6+(6-i)*3)*strength),18,197,137)))

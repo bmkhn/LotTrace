@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-partial class MainWindow : IMessageFilter {
+partial class MainWindow {
     Button openBook;
     Panel sidebar;
     Label hint;
@@ -12,11 +12,9 @@ partial class MainWindow : IMessageFilter {
     bool holdMessage;
     readonly Stopwatch idle=Stopwatch.StartNew();
     const int IdleDelay=5000;
-    readonly Stopwatch glowTime=new Stopwatch();
-    static double Glow(long ms){
-        return (1-Math.Cos(2*Math.PI*(ms%2000)/2000.0))/2;
-    }
-    Point lastPointer;
+    bool pulseOn;
+    int stage=-1;
+    static bool PulseOn(long elapsed){return (elapsed/1000)%2==0;}
 
     void SyncErrorOption(){
         if(!includeErrors.Checked)highlightErrors.Checked=false;
@@ -34,45 +32,45 @@ partial class MainWindow : IMessageFilter {
         var clock=new Timer{Interval=100};
         clock.Tick+=delegate{
             if(busy || ActiveForm!=this || !Enabled || books.DroppedDown || mode.DroppedDown ||
-               batch.DroppedDown || colors.DroppedDown){ResetHint();return;}
+               batch.DroppedDown || colors.DroppedDown){HideHint();return;}
+            int next=names.Length==0?1:!scanned?2:!readyToPlot?3:SelectedMode && !plot.Enabled?4:5;
+            if(stage!=next){stage=next;ResetHint();}
             CheckIdle(idle.ElapsedMilliseconds);
-            int interval=suggested==null?100:40;
-            if(clock.Interval!=interval)clock.Interval=interval;
-            if(suggested!=null){
-                var area=Rectangle.Inflate(suggested.Bounds,7,7);
-                if(suggested.Left<324){
-                    area.Offset(0,-sidebar.Top);
-                    sidebar.Invalidate(area);
-                }else Invalidate(area);
-            }
         };
-        Shown+=delegate{Application.AddMessageFilter(this);ResetHint();clock.Start();};
-        Deactivate+=delegate{ResetHint();};
-        Disposed+=delegate{Application.RemoveMessageFilter(this);clock.Dispose();};
+        Shown+=delegate{ResetHint();clock.Start();};
+        Deactivate+=delegate{HideHint();};
+        Disposed+=delegate{clock.Dispose();};
     }
 
     void CheckIdle(long milliseconds){
-        if(suggested==null && milliseconds>=IdleDelay && !holdMessage)Suggest();
+        if(milliseconds<IdleDelay || busy || holdMessage || !exclusionValid)return;
+        if(suggested==null)Suggest();
+        bool on=PulseOn(milliseconds-IdleDelay);
+        if(suggested==null || pulseOn==on)return;
+        pulseOn=on;
+        RefreshTarget();
     }
 
-    public bool PreFilterMessage(ref Message m){
-        if(ActiveForm!=this)return false;
-        if(m.Msg==0x200){
-            var point=Cursor.Position;
-            if(point==lastPointer)return false;
-            lastPointer=point;
-        }else if(!(m.Msg>=0x201 && m.Msg<=0x20E) && m.Msg!=0x100 && m.Msg!=0x104)return false;
-        ResetHint();
-        return false;
+    void RefreshTarget(){
+        suggested.Invalidate();
+        var area=Rectangle.Inflate(suggested.Bounds,8,8);
+        if(suggested.Left<324){
+            area.Offset(0,-sidebar.Top);
+            sidebar.Invalidate(area);
+        }else Invalidate(area);
     }
 
     void ResetHint(){
         idle.Restart();
+        HideHint();
+    }
+
+    void HideHint(){
         if(suggested==null)return;
-        glowTime.Reset();
-        suggested.Invalidate();suggested=null;
+        pulseOn=false;
+        RefreshTarget();
+        suggested=null;
         hint.Hide();
-        Invalidate();sidebar.Invalidate();
     }
 
     void Suggest(){
@@ -96,7 +94,7 @@ partial class MainWindow : IMessageFilter {
     void Guide(Control target,string text){
         if(!target.Enabled)return;
         suggested=target;target.Invalidate();
-        glowTime.Restart();
+        pulseOn=true;
         hint.Text=text;hint.Show();
         Invalidate();sidebar.Invalidate();
     }

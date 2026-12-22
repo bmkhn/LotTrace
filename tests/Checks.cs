@@ -13,10 +13,13 @@ partial class MainWindow {
         if(suggested!=null)throw new Exception("Early guidance");
         CheckIdle(5000);
         if(suggested!=openBook || highlightErrors.Enabled)throw new Exception("Initial guidance");
-        if(!glowTime.IsRunning || Glow(0)>=Glow(1000) || Glow(2000)!=Glow(0))
-            throw new Exception("Idle pulse cycle");
+        if(!pulseOn)throw new Exception("Initial highlight");
+        CheckIdle(6000);
+        if(pulseOn || suggested!=openBook)throw new Exception("Pulse off");
+        CheckIdle(7000);
+        if(!pulseOn)throw new Exception("Pulse on");
         ResetHint();
-        if(glowTime.IsRunning)throw new Exception("Pulse still running");
+        if(pulseOn)throw new Exception("Pulse still running");
         CheckIdle(5000);
         if(suggested!=openBook)throw new Exception("Repeated guidance");
         Info("Check drawing",true);CheckIdle(5000);

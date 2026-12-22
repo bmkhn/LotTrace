@@ -240,13 +240,15 @@ partial class MainWindow:Form {
         FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Info("Wait for the operation to finish before closing. Stop takes effect between lots.");}};
         StyleLayout();
         SetupHints();
+        foreach(var input in new Control[]{books,mode,batch,colors,exclude,first,last,startAt})StyleField(input);
+        startAt.ValueChanged+=delegate{HideHint();};
         SelectSheets();
     }
     void TogglePause(){
         paused=!paused;pause.Text=paused?"Resume":"Pause";
         Info(paused?"Pausing after current work.":"Resuming...");
     }
-    void Info(string message,bool urgent=false){ResetHint();holdMessage=urgent;status.Text=message;}
+    void Info(string message,bool urgent=false){HideHint();holdMessage=urgent;status.Text=message;}
     HashSet<int> Highlighted(){
         return new HashSet<int>(grid.SelectedRows.Cast<DataGridViewRow>()
             .Where(row=>row.Index>=0 && row.Index<visibleRows.Count).Select(row=>visibleRows[row.Index].Number));
@@ -263,6 +265,7 @@ partial class MainWindow:Form {
         }
     }
     void UpdateActions(){
+        if(suggested!=null && (SelectedMode || tab!="All"))HideHint();
         var highlighted=Highlighted();
         excludeRows.Text=highlighted.Count>0 && highlighted.IsSubsetOf(exclusions)?"Include":"Exclude";
         excludeRows.Enabled=!busy && scanned && exclusionValid && highlighted.Count>0 && tab=="All";
@@ -277,7 +280,7 @@ partial class MainWindow:Form {
         plot.Text=SelectedMode?"Plot selected ("+visibleRows.Count(l=>l.Selectable && highlighted.Contains(l.Number))+")":"Start plotting";
     }
     void Lock(bool on){
-        ResetHint();
+        if(busy!=on)ResetHint();
         busy=on;
         foreach(var input in inputs)input.Enabled=!on;
         first.Enabled=last.Enabled=!on && names.Length>0 && mode.SelectedIndex==1;
@@ -368,7 +371,7 @@ partial class MainWindow:Form {
         finally{SelectSheets();Lock(false);}
     }
     void ShowRows(string view){
-        tab=view;
+        HideHint();tab=view;
         if(tab=="Error")Info("Use Selected for individual rows or enable Include error remarks for any scope. Invalid geometry stays blocked.");
         foreach(var t in new[]{allTab,readyTab,errorTab,incompleteTab})t.Invalidate();
         grid.RowCount=0;

@@ -2,7 +2,7 @@
 
 **Plot survey lots from Excel in AutoCAD.** LotTrace checks coordinate pairs, submits valid lots through the GE-Survey `TRY` command, and verifies the new XY boundaries. It runs locally on Windows through COM, without an AI service, clipboard access, or simulated typing.
 
-![LotTrace showing nine sample worksheets, review tabs and the next step to connect to AutoCAD](assets/lottrace-review-focus.png)
+![LotTrace showing nine sample worksheets, review tabs and the next step to connect to AutoCAD](assets/lottrace-review-rounded.png)
 
 The examples use fictional lots. The review above shows both error options turned on. They start off by default.
 
@@ -21,11 +21,11 @@ The build produces a single Windows executable. No workbook or drawing is bundle
 
 ## Follow the next step
 
-After 5 seconds of inactivity in the active window, the next action button turns teal. A soft mint halo pulses gently around it every 2 seconds. The hint below the progress bar explains what to do. Move the mouse, click or type to dismiss it. The hint returns after another 5 seconds of inactivity and adapts to your progress.
+After 5 seconds on the same step, the suggested control alternates between its usual appearance and a teal highlight every second. The instruction stays visible. Moving the mouse, typing or reviewing rows does not restart the timer. Advancing to the next step starts a fresh 5-second wait.
 
 The usual steps are **Open workbook**, **Scan & validate**, **Connect to AutoCAD** and **Start plotting**. You can connect earlier. Hints pause while LotTrace is working and leave error messages visible.
 
-![The scan button highlighted in teal with a mint halo with the step 2 hint below the progress bar](assets/lottrace-scan-focus.png)
+![The scan button highlighted in teal with a mint halo with the step 2 hint below the progress bar](assets/lottrace-scan-rounded.png)
 
 ## Prepare a worksheet
 

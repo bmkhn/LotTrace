@@ -19,7 +19,7 @@ partial class MainWindow {
         listing=false;
         names=Enumerable.Range(1001,9).Select(i=>i.ToString()).ToArray();
         SelectSheets();
-        Suggest();CaptureImage("lottrace-scan-focus");
+        Suggest();CaptureImage("lottrace-scan-rounded");
         ResetHint();
         for(int i=0;i<names.Length;i++){
             var row=new Lot{Number=i+1,Sheet=names[i],Id=names[i],Corners=4+i%4};
@@ -31,7 +31,19 @@ partial class MainWindow {
         scanned=true;bar.Value=1000;
         includeErrors.Checked=true;highlightErrors.Checked=true;
         Totals();grid.ClearSelection();Lock(false);
-        Suggest();CaptureImage("lottrace-review-focus");
+        CheckIdle(5000);
+        CaptureImage("lottrace-review-rounded");
+        using(var sample=new Bitmap(connect.Width,connect.Height)){
+            grid.Rows[1].Selected=true;
+            foreach(int ms in new[]{5500,6000,7000}){
+                CheckIdle(ms);
+                connect.DrawToBitmap(sample,connect.ClientRectangle);
+                Color expected=ms==6000?field:blue;
+                if(suggested!=connect || !hint.Visible || sample.GetPixel(10,10).ToArgb()!=expected.ToArgb())
+                    throw new Exception("Unexpected guidance while reviewing rows at "+ms);
+            }
+        }
+        Console.WriteLine("PASS row review and rendered teal / white / teal pulse");
     }
     void CaptureImage(string name){
         using(var b=new Bitmap(ClientSize.Width,ClientSize.Height)){
@@ -42,7 +54,11 @@ partial class MainWindow {
                     if(!c.Visible)continue;
                     using(var part=new Bitmap(c.Width,c.Height)){
                         c.DrawToBitmap(part,c.ClientRectangle);
-                        g.DrawImageUnscaled(part,c.Location);
+                        var state=g.Save();
+                        g.TranslateTransform(c.Left,c.Top);
+                        if(c.Region!=null)g.SetClip(c.Region,System.Drawing.Drawing2D.CombineMode.Intersect);
+                        g.DrawImageUnscaled(part,0,0);
+                        g.Restore(state);
                     }
                 }
             }
