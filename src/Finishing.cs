@@ -4,6 +4,7 @@ using System.Collections.Generic;
 sealed class PlotOptions {
     // Zero leaves GE-Survey colors unchanged.
     public int TimberColor;
+    public bool HighlightErrors;
 }
 
 partial class Cad {
@@ -55,13 +56,15 @@ partial class Cad {
     void FinishLot(Lot lot,Batch batch,PlotOptions options){
         if(!Idle() || doc.ModelSpace.Count!=count+batch.All.Count)throw new Exception("Drawing changed before finishing.");
         string details=lot.Corners+" XY boundaries verified";
-        if(lot.Timberland && options.TimberColor>0){
+        bool errorHighlight=lot.ManualOnly && options.HighlightErrors;
+        int index=errorHighlight?1:(lot.Timberland?options.TimberColor:0);
+        if(index>0){
             foreach(dynamic side in batch.Boundary){
                 dynamic color=side.TrueColor;
-                color.ColorIndex=options.TimberColor;
+                color.ColorIndex=index;
                 side.TrueColor=color;
             }
-            details+=" | Timberland";
+            details+=errorHighlight?" | Remarks error highlighted":" | Timberland";
         }
         count+=batch.All.Count;
         lot.Set("Plotted",details);

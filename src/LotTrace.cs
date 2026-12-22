@@ -11,15 +11,15 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.7.3.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.7.3-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.7.4.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.7.4-beta")]
 
 partial class MainWindow:Form {
     readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
         panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
         accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
     ComboBox books,mode,batch,colors;
-    CheckBox timber,includeErrors;
+    CheckBox timber,includeErrors,highlightErrors;
     TextBox exclude;
     Button excludeRows;
     HashSet<int> exclusions=new HashSet<int>();
@@ -103,14 +103,14 @@ partial class MainWindow:Form {
         for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.7.3 Beta";
+        Text="LotTrace   |   v0.7.4 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
         ClientSize=new Size(980,626);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
         TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.7.3 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
+        TextAt("v0.7.4 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
         TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
         books=Drop(20,89,432);
         TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",468,58,283,true).ForeColor=accent;
@@ -164,8 +164,8 @@ partial class MainWindow:Form {
         batch=Drop(651,244,115,"1","10","50","100","All","Selected");
         batch.SelectedIndex=4;
         plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
-        pause=Btn("Pause",20,284,90,delegate{TogglePause();},false,false);
-        stop=Btn("Stop",120,284,90,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
+        pause=Btn("Pause",20,284,69,delegate{TogglePause();},false,false);
+        stop=Btn("Stop",96,284,62,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
         excludeRows=Btn("Exclude selected",625,85,138,delegate{
             var chosenRows=Highlighted();
             if(chosenRows.Count==0){Info("Select rows with Ctrl or Shift first.");return;}
@@ -174,13 +174,17 @@ partial class MainWindow:Form {
             else updated.UnionWith(chosenRows);
             exclude.Text=String.Join(", ",updated.OrderBy(i=>i));
         });
-        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},230,286,181,29,true);
-        includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},555,286,210,29,true);
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},168,286,207,29,true);
+        includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},469,286,175,29,true);
         includeErrors.CheckedChanged+=delegate{
             UpdateActions();
             Info(includeErrors.Checked?"Valid lots flagged in Remarks are eligible in every plot scope. Review the confirmation before plotting.":"Remarks errors require explicit selection in Selected mode.");
         };
-        colors=Drop(420,287,112,"Green","Red","Yellow","Cyan","Blue","Magenta");
+        highlightErrors=Add(new CheckBox{Text="Highlight errors",BackColor=timber.BackColor},644,286,139,29,true);
+        highlightErrors.CheckedChanged+=delegate{
+            if(highlightErrors.Checked)Info("Included Remarks errors use red boundaries, including timberland lots. This setting does not enable plotting.");
+        };
+        colors=Drop(375,287,84,"Green","Red","Yellow","Cyan","Blue","Magenta");
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
         export=Btn("Export CSV",784,284,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
@@ -370,6 +374,7 @@ partial class MainWindow:Form {
         Totals();grid.ClearSelection();UpdateActions();
     }
     void Totals(){
+        timber.Text="Highlight timberland ("+lots.Count(l=>l.Timberland)+")";
         visibleRows=PlotRun.Filter(lots,tab);
         readyTab.Text="Ready ("+lots.Count(l=>l.DisplayStatus=="Ready")+")";
         errorTab.Text="Error ("+lots.Count(l=>l.DisplayStatus=="Error" || l.Status=="Unverified")+")";
@@ -403,7 +408,7 @@ partial class MainWindow:Form {
         await ProcessQueue(send,queue,total,new HashSet<Lot>(queue.Where(l=>(SelectedMode || includeErrors.Checked) && l.ManualOnly)));
     }
     async Task ProcessQueue(bool send,List<Lot> queue,int total,HashSet<Lot> approved=null){
-        var options=new PlotOptions{TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
+        var options=new PlotOptions{HighlightErrors=highlightErrors.Checked,TimberColor=timber.Checked?new[]{3,1,2,4,5,6}[colors.SelectedIndex]:0};
         running=true;paused=cancel=false;Lock(true);bar.Value=0;
         var ids=new HashSet<string>();
         int done=0;

@@ -39,6 +39,13 @@ partial class MainWindow {
         if(visibleRows.Count!=2 || !plot.Enabled)throw new Exception("Ready tab");
         ShowRows("Incomplete");
         if(visibleRows.Single().Number!=3)throw new Exception("Incomplete tab");
+        var sample=new object[49,46];sample[8,3]="TIMBER LAND";
+        lots.Add(new Lot().Read((r,c)=>sample[r,c],48,45));
+        Totals();ShowRows("Ready");
+        if(timber.Text!="Highlight timberland (1)" || highlightErrors.Checked)throw new Exception("Highlight defaults");
+        ClearScan();
+        if(timber.Text!="Highlight timberland (0)")throw new Exception("Counter reset");
+        Console.WriteLine("PASS timberland count across filters and reset");
         Console.WriteLine("PASS selected rows, exclusion controls and review tabs");
     }
     public void TestRecovery(object[,] data){
@@ -215,6 +222,11 @@ class Checks {
             remarks[38,22]=" REMARKS ";
             remarks[46,22]="Boundary ERROR found";
             Assert(Read(remarks).Status=="Error" && Read(remarks).Details.Contains("V46"),"remarks error anywhere below header");
+            var both=(object[,])remarks.Clone();both[8,3]="Timberland";
+            var approved=Read(both);approved.Set("Ready",approved.Details);
+            var target=new Fake();var painter=new Cad();painter.Attach(target);
+            painter.Plot(approved,null,new PlotOptions{HighlightErrors=true,TimberColor=3});
+            Assert(Enumerable.Range(0,6).All(i=>((Fake.Entity)target.ModelSpace.Item(i)).TrueColor.ColorIndex==(i<4?1:256)),"red overrides green on flagged boundaries only");
             var flagged=Read(remarks);flagged.Number=2;
             var one=new[]{flagged};
             Assert(!PlotRun.Queue(one,1,10).Any() && !PlotRun.Queue(one,1,10,new HashSet<int>{1}).Any(),"no implicit error submission");

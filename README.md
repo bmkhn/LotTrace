@@ -51,7 +51,8 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 ## Drawing options
 
 - LotTrace checks the boundary edges against the worksheet and leaves the original GE-Survey entities and handles intact. It does not merge or replace objects.
-- **Highlight timberland** is off by default and works independently. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
+- **Highlight errors** is optional. It colors the boundary of an included Remarks error red, taking priority over timberland highlighting. It works with either inclusion method and never authorizes plotting by itself.
+- **Highlight timberland** is off by default and works independently. The count covers all scanned worksheets marked timberland, including excluded and incomplete lots, across all tabs. Green is the default color. Only boundary objects change color. Labels, markers, layers and other lots keep their original appearance. The Owner value in C8 must read Timberland or Timber Land, ignoring case and extra spaces. This is an Excel label, not an official land classification check.
 - Test with one lot first. Keep the drawing idle until the run finishes. An interrupted command may leave geometry in the drawing. Inspect it before retrying.
 
 ## Recovery
