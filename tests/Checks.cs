@@ -9,6 +9,14 @@ partial class MainWindow {
         public TestRange this[string first,string last]{get{return this;}}
     }
     public void TestSelection(){
+        foreach(int width in new[]{1080,1350,1080}){
+            ClientSize=new System.Drawing.Size(width,642);
+            if(grid.Left<324 || grid.Bottom>=scan.Top || scan.Right>=plot.Left ||
+                plot.Right>=pause.Left || pause.Right>=stop.Left || stop.Right>width ||
+                incompleteTab.Right>=export.Left || bar.Right>=summary.Left ||
+                highlightErrors.Bottom>ClientSize.Height)throw new Exception("Layout overlap");
+        }
+        Console.WriteLine("PASS sidebar and action layout at minimum and expanded widths");
         var scopeLabel=Controls.OfType<System.Windows.Forms.Label>().Single(l=>l.Text=="Plot scope");
         if(scopeLabel.Right>=batch.Left || exclude.Right>=excludeRows.Left || !excludeRows.Bounds.Contains(excludeRows.Left,exclude.Top))
             throw new Exception("Plot scope or exclusions overlap");

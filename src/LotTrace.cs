@@ -11,13 +11,14 @@ using System.Globalization;
 [assembly:System.Reflection.AssemblyTitle("LotTrace")]
 [assembly:System.Reflection.AssemblyProduct("LotTrace")]
 [assembly:System.Reflection.AssemblyDescription("LotTrace for Excel and AutoCAD")]
-[assembly:System.Reflection.AssemblyVersion("0.7.4.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.7.4-beta")]
+[assembly:System.Reflection.AssemblyVersion("0.8.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.8.0-beta")]
 
 partial class MainWindow:Form {
-    readonly Color ink=Color.FromArgb(232,238,248), blue=Color.FromArgb(35,113,177),
-        panel=Color.FromArgb(53,63,79), field=Color.FromArgb(33,40,50), line=Color.FromArgb(78,92,110),
-        accent=Color.FromArgb(133,203,255), amber=Color.FromArgb(255,199,107), mint=Color.FromArgb(111,223,187);
+    readonly Color ink=Color.FromArgb(19,34,57), blue=Color.FromArgb(0,99,85),
+        panel=Color.FromArgb(244,247,250), field=Color.White, line=Color.FromArgb(213,221,229),
+        amber=Color.FromArgb(158,65,22), mint=Color.FromArgb(0,115,75);
+    readonly Font heading=new Font("Segoe UI",12,FontStyle.Bold);
     ComboBox books,mode,batch,colors;
     CheckBox timber,includeErrors,highlightErrors;
     TextBox exclude;
@@ -36,7 +37,7 @@ partial class MainWindow:Form {
     volatile bool cancel;
     Button scan,plot,export,pause,stop;
     Label selection,status,summary,drawing,cadState;
-    ProgressBar bar;
+    Meter bar;
     DataGridView grid;
     readonly List<Control> inputs=new List<Control>();
     readonly ExcelSource excel=new ExcelSource();
@@ -62,11 +63,11 @@ partial class MainWindow:Form {
             Font=bold?new Font(Font,FontStyle.Bold):Font},x,y,w,25);
     }
     Button Btn(string s,int x,int y,int w,EventHandler handler,bool primary=false,bool input=true){
-        var b=Add(new Button{Text=s,FlatStyle=FlatStyle.Flat,BackColor=primary?blue:line,
+        var b=Add(new Button{Text=s,FlatStyle=FlatStyle.Flat,BackColor=primary?blue:field,
             ForeColor=primary?Color.White:ink,Cursor=Cursors.Hand},x,y,w,33,input);
-        b.FlatAppearance.BorderColor=primary?Color.SteelBlue:Color.FromArgb(100,115,134);
-        b.FlatAppearance.MouseOverBackColor=Color.FromArgb(53,127,183);
-        b.EnabledChanged+=delegate {b.BackColor=b.Enabled?(primary?blue:line):Color.FromArgb(177,188,201);};
+        b.FlatAppearance.BorderColor=primary?blue:Color.FromArgb(177,190,203);
+        b.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(0,80,68):Color.FromArgb(229,241,240);
+        b.EnabledChanged+=delegate {b.BackColor=b.Enabled?(primary?blue:field):panel;};
         b.Click+=handler; return b;
     }
     ComboBox Drop(int x,int y,int w,params string[] items){
@@ -75,9 +76,15 @@ partial class MainWindow:Form {
         box.ItemHeight=21;
         box.DrawItem+=(s,e)=>{
             bool highlight=(e.State & DrawItemState.Selected)!=0 && (e.State & DrawItemState.ComboBoxEdit)==0;
-            using(var brush=new SolidBrush(highlight?blue:field))e.Graphics.FillRectangle(brush,e.Bounds);
+            using(var brush=new SolidBrush(highlight?Color.FromArgb(214,239,235):field))e.Graphics.FillRectangle(brush,e.Bounds);
             var bounds=e.Bounds;bounds.X+=5;bounds.Width-=8;
             string value=e.Index>=0?box.Items[e.Index].ToString():(box.SelectedItem==null?"":box.SelectedItem.ToString());
+            if(box==colors && e.Index>=0){
+                using(var swatch=new SolidBrush(new[]{Color.Green,Color.Red,Color.Gold,Color.Cyan,Color.Blue,Color.Magenta}[e.Index]))
+                    e.Graphics.FillRectangle(swatch,bounds.X+2,bounds.Y+4,27,14);
+                if((e.State & DrawItemState.ComboBoxEdit)!=0)return;
+                bounds.X+=33;bounds.Width-=33;
+            }
             TextRenderer.DrawText(e.Graphics,value,Font,bounds,ink,
                 TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.PathEllipsis|TextFormatFlags.NoPrefix);
         };
@@ -87,7 +94,7 @@ partial class MainWindow:Form {
     }
     NumericUpDown PositionBox(int x){
         return Add(new NumericUpDown{Minimum=1,Maximum=1,Value=1,BackColor=field,ForeColor=ink,
-            BorderStyle=BorderStyle.FixedSingle,TextAlign=HorizontalAlignment.Center},x,160,86,27,true);
+            BorderStyle=BorderStyle.FixedSingle,TextAlign=HorizontalAlignment.Center},x,209,89,27,true);
     }
     void Band(int y,int h,Color color){
         var band=Add(new Panel{BackColor=color},0,y,ClientSize.Width,h);
@@ -100,41 +107,42 @@ partial class MainWindow:Form {
         g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var p=new[]{new Point(26,17),new Point(50,13),new Point(45,33),new Point(21,37)};
         using(var pen=new Pen(Color.FromArgb(0,166,255),3))g.DrawPolygon(pen,p);
-        for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.White,p[i].X-3,p[i].Y-3,6,6);
+        for(int i=0;i<p.Length;i++)g.FillRectangle(i==2?Brushes.Gold:Brushes.MidnightBlue,p[i].X-3,p[i].Y-3,6,6);
     }
     internal MainWindow(){
-        Text="LotTrace   |   v0.7.4 Beta";
+        Text="LotTrace   |   v0.8.0 Beta";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        DoubleBuffered=true;
         Font=new Font("Segoe UI",10); ForeColor=ink;
         BackColor=field;
-        ClientSize=new Size(980,626);
+        ClientSize=new Size(1080,642);
         MinimumSize=Size; StartPosition=FormStartPosition.CenterScreen;
-        TextAt("LotTrace",64,11,124,true).Font=new Font("Segoe UI",15,FontStyle.Bold);
-        TextAt("v0.7.4 Beta",614,12,346).TextAlign=ContentAlignment.MiddleRight;
-        TextAt("WORKBOOK",20,58,160,true).ForeColor=accent;
-        books=Drop(20,89,432);
-        TextAt("EXCLUDE SHEETS    e.g. 1, 3-5",468,58,283,true).ForeColor=accent;
-        exclude=Add(new TextBox{BackColor=field,ForeColor=ink,MaxLength=0},468,89,149,26,true);
+        var brand=TextAt("LotTrace",64,9,112,true);brand.Height=36;brand.Font=new Font("Segoe UI",16,FontStyle.Bold);
+        TextAt("v0.8.0 Beta",180,14,88).TextAlign=ContentAlignment.MiddleLeft;
+        TextAt("Workbook",18,65,200,true).Font=heading;
+        books=Drop(18,96,288);
+        TextAt("Exclude sheets",18,246,100);
+        exclude=Add(new TextBox{BackColor=field,ForeColor=ink,MaxLength=0},120,246,65,26,true);
         exclude.TextChanged+=delegate{ApplyExclusions();};
         books.DropDown+=delegate{RefreshDropdown();};
         books.SelectedIndexChanged+=async delegate{if(!busy && !listing) await LoadBook();};
-        Btn("Open workbook...",778,85,182,async delegate{
+        Btn("Open workbook...",18,132,170,async delegate{
             using(var d=new OpenFileDialog{Filter=ExcelSource.Filter})
                 if(d.ShowDialog(this)==DialogResult.OK) await RefreshBooks(d.FileName);
         });
-        TextAt("WORKSHEETS",20,129,180,true).ForeColor=accent;
-        mode=Drop(20,159,171,"All worksheets","Range");
-        TextAt("From",208,159,47); first=PositionBox(258);
-        TextAt("To",362,159,30);last=PositionBox(395);
-        selection=TextAt("Select a workbook to begin.",20,192,470);
+        TextAt("Worksheets",18,174,95);
+        mode=Drop(120,173,186,"All worksheets","Range");
+        TextAt("From",18,209,46); first=PositionBox(66);
+        TextAt("To",171,209,32);last=PositionBox(217);
+        selection=TextAt("Select a workbook to begin.",18,277,288);
         mode.SelectedIndexChanged+=delegate{SelectSheets();};
         first.ValueChanged+=delegate{SelectSheets();};
         last.ValueChanged+=delegate{SelectSheets();};
-        TextAt("AUTOCAD",519,129,98,true).ForeColor=accent;
-        cadState=TextAt("Not connected",620,129,337,true);
-        drawing=TextAt("Optional for scanning",519,158,240);
-        drawing.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
-        connect=Btn("Connect to AutoCAD",770,154,190,async delegate{
+        TextAt("Drawing",18,317,240,true).Font=heading;
+        cadState=TextAt("Not connected",18,345,288,true);
+        drawing=TextAt("Uses the active AutoCAD tab",18,371,288);
+        drawing.ForeColor=Color.SlateGray;
+        connect=Btn("Connect to AutoCAD",18,400,197,async delegate{
             readyToPlot=false; Lock(true);cadState.Text="Checking...";
             try {
                 var previous=cad.Document;
@@ -149,24 +157,23 @@ partial class MainWindow:Form {
                 Info(e.Message);
             }finally {Lock(false);}
         });
-        connect.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        TextAt("LotTrace selects the active drawing tab when you connect.",519,192,440);
-        scan=Btn("Scan && validate",20,240,149,async delegate{await Run(false);},true);
-        TextAt("Start at sheet",186,244,104);
-        startAt=PositionBox(292);startAt.Top=244;
-        after=Btn("After last",390,240,142,delegate{
+        TextAt("Plot settings",18,445,210,true).Font=heading;
+        scan=Btn("Scan && validate",346,526,171,async delegate{await Run(false);});
+        TextAt("Start at sheet",18,482,95);
+        startAt=PositionBox(121);startAt.Top=482;startAt.Width=73;
+        after=Btn("After last",202,478,104,delegate{
             var next=PlotRun.Queue(lots,run.Furthest+1,1,null,includeErrors.Checked).FirstOrDefault();
             if(next==null){Info("No valid worksheets remain in this selection.");return;}
             startAt.Value=next.Number;
             Info("Selected sheet #"+next.Number+" (lot "+next.Id+"). "+(readyToPlot?"Click Start plotting.":"Connect to AutoCAD first."));
         });
-        TextAt("Plot scope",555,244,86);
-        batch=Drop(651,244,115,"1","10","50","100","All","Selected");
+        TextAt("Plot scope",18,519,95);
+        batch=Drop(120,518,186,"1","10","50","100","All","Selected");
         batch.SelectedIndex=4;
-        plot=Btn("Start plotting",784,240,176,async delegate{await Run(true);},true);
-        pause=Btn("Pause",20,284,69,delegate{TogglePause();},false,false);
-        stop=Btn("Stop",96,284,62,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
-        excludeRows=Btn("Exclude selected",625,85,138,delegate{
+        plot=Btn("Start plotting",532,526,221,async delegate{await Run(true);},true);
+        pause=Btn("Pause",768,526,137,delegate{TogglePause();},false,false);
+        stop=Btn("Stop",920,526,138,delegate{cancel=true;paused=false;pause.Enabled=stop.Enabled=false;Info("Ending the run after current work...");},false,false);
+        excludeRows=Btn("Exclude",192,242,114,delegate{
             var chosenRows=Highlighted();
             if(chosenRows.Count==0){Info("Select rows with Ctrl or Shift first.");return;}
             var updated=new HashSet<int>(exclusions);
@@ -174,43 +181,44 @@ partial class MainWindow:Form {
             else updated.UnionWith(chosenRows);
             exclude.Text=String.Join(", ",updated.OrderBy(i=>i));
         });
-        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=Color.FromArgb(44,53,67)},168,286,207,29,true);
-        includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},469,286,175,29,true);
+        timber=Add(new CheckBox{Text="Highlight timberland",BackColor=panel},18,552,219,29,true);
+        includeErrors=Add(new CheckBox{Text="Include error remarks",BackColor=timber.BackColor},18,581,285,29,true);
         includeErrors.CheckedChanged+=delegate{
             UpdateActions();
             Info(includeErrors.Checked?"Valid lots flagged in Remarks are eligible in every plot scope. Review the confirmation before plotting.":"Remarks errors require explicit selection in Selected mode.");
         };
-        highlightErrors=Add(new CheckBox{Text="Highlight errors",BackColor=timber.BackColor},644,286,139,29,true);
+        highlightErrors=Add(new CheckBox{Text="Highlight errors",BackColor=timber.BackColor},18,610,285,29,true);
         highlightErrors.CheckedChanged+=delegate{
             if(highlightErrors.Checked)Info("Included Remarks errors use red boundaries, including timberland lots. This setting does not enable plotting.");
         };
-        colors=Drop(375,287,84,"Green","Red","Yellow","Cyan","Blue","Magenta");
+        colors=Drop(241,552,65,"Green","Red","Yellow","Cyan","Blue","Magenta");
+        colors.DropDownWidth=145;
         timber.CheckedChanged+=delegate{colors.Enabled=!busy && timber.Checked;};
-        export=Btn("Export CSV",784,284,176,delegate{Export();});
+        export=Btn("Export CSV",882,72,176,delegate{Export();});
         export.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        allTab=Btn("All lots",20,335,107,delegate{ShowRows("All");},true,false);
-        readyTab=Btn("Ready",133,335,120,delegate{ShowRows("Ready");},false,false);
-        errorTab=Btn("Error",259,335,110,delegate{ShowRows("Error");},false,false);
-        incompleteTab=Btn("Incomplete",375,335,151,delegate{ShowRows("Incomplete");},false,false);
-        summary=TextAt("",536,339,424,true);
+        allTab=Btn("All lots",346,71,106,delegate{ShowRows("All");},true,false);
+        readyTab=Btn("Ready",454,71,122,delegate{ShowRows("Ready");},false,false);
+        errorTab=Btn("Error",578,71,108,delegate{ShowRows("Error");},false,false);
+        incompleteTab=Btn("Incomplete",688,71,164,delegate{ShowRows("Incomplete");},false,false);
+        summary=TextAt("",702,570,356,true);
         grid=Add(new DataGridView{ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
             RowHeadersVisible=false,BackgroundColor=field,BorderStyle=BorderStyle.None,
             MultiSelect=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoGenerateColumns=false,VirtualMode=true,
-            AllowUserToResizeRows=false},20,377,940,167);
+            AllowUserToResizeRows=false},346,121,712,386);
         grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         grid.EnableHeadersVisualStyles=false;
-        grid.ColumnHeadersHeight=32;
-        grid.ColumnHeadersDefaultCellStyle.BackColor=line;
+        grid.ColumnHeadersHeight=37;
+        grid.ColumnHeadersDefaultCellStyle.BackColor=panel;
         grid.ColumnHeadersDefaultCellStyle.ForeColor=ink;
         grid.DefaultCellStyle.BackColor=field;
         grid.DefaultCellStyle.ForeColor=ink;
-        grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(46,83,120);
-        grid.DefaultCellStyle.SelectionForeColor=Color.White;
-        grid.GridColor=panel;
-        grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(40,49,61);
-        grid.RowTemplate.Height=27;
+        grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(218,240,237);
+        grid.DefaultCellStyle.SelectionForeColor=ink;
+        grid.GridColor=line;
+        grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(250,251,253);
+        grid.RowTemplate.Height=38;
         foreach(var title in new[]{"#","Worksheet","Lot","Corners","Status","Details"})
-            grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=title,Width=new[]{65,165,100,85,110,350}[grid.Columns.Count],SortMode=DataGridViewColumnSortMode.NotSortable});
+            grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=title,Width=new[]{52,125,84,85,129,220}[grid.Columns.Count],SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns[5].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
         batch.SelectedIndexChanged+=delegate{
             if(SelectedMode)Info("Ctrl-click individual rows or Shift-click a range. Selected ignores Start at sheet.");
@@ -228,17 +236,12 @@ partial class MainWindow:Form {
             if(e.RowIndex>=visibleRows.Count)return;
             var l=visibleRows[e.RowIndex];e.Value=new object[]{l.Number,l.Sheet,l.Id,l.Corners,l.DisplayStatus,l.DisplayDetails}[e.ColumnIndex];
         };
-        grid.CellFormatting+=(s,e)=>{
-            if(e.ColumnIndex==4 && e.RowIndex>=0 && e.RowIndex<visibleRows.Count)
-                e.CellStyle.ForeColor=visibleRows[e.RowIndex].Eligible?mint:amber;
-        };
-        bar=Add(new ProgressBar{Maximum=1000},20,555,940,5);
-        status=Add(new Label{Text="Choose an open workbook from the list or open a file. Double-click a valid row to select a single lot.",BackColor=panel,Padding=new Padding(18,10,12,0)},0,572,980,54);
+        grid.CellPainting+=PaintStatus;
+        bar=Add(new Meter{Maximum=1000},346,574,340,18);
+        status=Add(new Label{Text="Choose an open workbook from the list or open a file. Double-click a valid row to select a single lot.",BackColor=field,Padding=new Padding(0,1,0,0)},346,599,712,43);
         bar.Anchor=status.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
         FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Info("Wait for the operation to finish before closing. Stop takes effect between lots.");}};
-        Band(50,76,panel);Band(127,98,panel);Band(227,100,Color.FromArgb(44,53,67));
-        foreach(Control item in Controls)if(item is Label && item.Top>=50 && item.Top<327)
-            item.BackColor=item.Top<225?panel:Color.FromArgb(44,53,67);
+        StyleLayout();
         SelectSheets();
     }
     void TogglePause(){
@@ -263,7 +266,7 @@ partial class MainWindow:Form {
     }
     void UpdateActions(){
         var highlighted=Highlighted();
-        excludeRows.Text=highlighted.Count>0 && highlighted.IsSubsetOf(exclusions)?"Include selected":"Exclude selected";
+        excludeRows.Text=highlighted.Count>0 && highlighted.IsSubsetOf(exclusions)?"Include":"Exclude";
         excludeRows.Enabled=!busy && scanned && exclusionValid && highlighted.Count>0 && tab=="All";
         scan.Enabled=!busy && exclusionValid && chosen.Length>0;
         startAt.Enabled=!busy && !SelectedMode && chosen.Length>0;
@@ -280,6 +283,7 @@ partial class MainWindow:Form {
         foreach(var input in inputs)input.Enabled=!on;
         first.Enabled=last.Enabled=!on && names.Length>0 && mode.SelectedIndex==1;
         first.Visible=last.Visible=mode.SelectedIndex==1;
+        selection.Top=mode.SelectedIndex==1?277:207;
         foreach(Control c in Controls)if(c is Label && (c.Text=="From" || c.Text=="To"))c.Visible=mode.SelectedIndex==1;
         colors.Enabled=!on && timber.Checked;
         exclude.Enabled=!on && names.Length>0;
@@ -366,10 +370,7 @@ partial class MainWindow:Form {
     void ShowRows(string view){
         tab=view;
         if(tab=="Error")Info("Use Selected for individual rows or enable Include error remarks for any scope. Invalid geometry stays blocked.");
-        allTab.BackColor=tab=="All"?blue:line;
-        readyTab.BackColor=tab=="Ready"?blue:line;
-        errorTab.BackColor=tab=="Error"?blue:line;
-        incompleteTab.BackColor=tab=="Incomplete"?blue:line;
+        foreach(var t in new[]{allTab,readyTab,errorTab,incompleteTab})t.Invalidate();
         grid.RowCount=0;
         Totals();grid.ClearSelection();UpdateActions();
     }

@@ -36,7 +36,7 @@ Use decimal points. The scanner accepts calculated text values. Omit a repeated 
 - **Ready** lists valid, unplotted lots that are not excluded.
 - **Error** shows lots with an error or errors marker in Remarks (case-insensitive), other validation failures such as duplicates or malformed values, and unverified submissions. A Remarks error takes priority over missing coordinates.
 - **Incomplete** shows missing corner counts, missing or partial coordinate pairs, and missing required plotting data. Incomplete lots cannot be plotted. Export CSV saves the current view.
-- **Exclude sheets** takes worksheet positions, e.g. `1, 3-5, 22`. You can also Ctrl-click or Shift-click rows in All and choose **Exclude selected**. Select excluded rows and click **Include selected** to restore them. Exclusions apply to all plot scopes and reset when you load a workbook. They do not change Excel or remove existing geometry.
+- **Exclude sheets** takes worksheet positions, e.g. `1, 3-5, 22`. You can also Ctrl-click or Shift-click rows in All and choose **Exclude**. Select excluded rows and click **Include** to restore them. Exclusions apply to all plot scopes and reset when you load a workbook. They do not change Excel or remove existing geometry.
 
 **Include error remarks** is off by default. With it off, use **Selected** and explicitly highlight flagged rows to plot them. Check it to allow valid flagged lots in every plot scope within the current tab. **Selected** still plots only highlighted rows. Review flagged IDs before confirming. Exclusions, invalid geometry, duplicates and unverified submissions remain blocked.
 
