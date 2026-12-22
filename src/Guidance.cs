@@ -31,14 +31,13 @@ partial class MainWindow {
         Paint+=(s,e)=>DrawHint(e.Graphics,0);
         var clock=new Timer{Interval=100};
         clock.Tick+=delegate{
-            if(busy || ActiveForm!=this || !Enabled || books.DroppedDown || mode.DroppedDown ||
+            if(busy || !Enabled || books.DroppedDown || mode.DroppedDown ||
                batch.DroppedDown || colors.DroppedDown){HideHint();return;}
             int next=names.Length==0?1:!scanned?2:!readyToPlot?3:SelectedMode && !plot.Enabled?4:5;
             if(stage!=next){stage=next;ResetHint();}
             CheckIdle(idle.ElapsedMilliseconds);
         };
         Shown+=delegate{ResetHint();clock.Start();};
-        Deactivate+=delegate{HideHint();};
         Disposed+=delegate{clock.Dispose();};
     }
 

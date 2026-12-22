@@ -71,7 +71,7 @@ partial class MainWindow:Form {
         b.Click+=handler; return b;
     }
     ComboBox Drop(int x,int y,int w,params string[] items){
-        var box=Add(new ComboBox{FlatStyle=FlatStyle.Flat,BackColor=field,ForeColor=ink,DropDownStyle=ComboBoxStyle.DropDownList},x,y,w,29,true);
+        var box=Add(new FieldDropDown{FlatStyle=FlatStyle.Flat,BackColor=field,ForeColor=ink,DropDownStyle=ComboBoxStyle.DropDownList},x,y,w,29,true);
         box.DrawMode=DrawMode.OwnerDrawFixed;
         box.ItemHeight=21;
         box.DrawItem+=(s,e)=>{

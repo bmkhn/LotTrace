@@ -61,7 +61,6 @@ partial class MainWindow {
             button.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;
             button.Height=38;
         }
-        plot.Font=new Font(Font,FontStyle.Bold);
         foreach(var button in new[]{allTab,readyTab,errorTab,incompleteTab}){
             button.FlatAppearance.BorderSize=0;
             button.BackColor=field;button.ForeColor=ink;

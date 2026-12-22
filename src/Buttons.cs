@@ -38,16 +38,15 @@ partial class MainWindow {
             }
             var flags=TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter;
             string text=b.Text.Replace("&&","&");
-            using(var font=new Font(b.Font,guide?FontStyle.Bold:b.Font.Style)){
-                int w=Math.Min(b.Width-10,TextRenderer.MeasureText(g,text,font,Size.Empty,flags).Width+(glyph==null?0:23));
-                var bounds=new Rectangle((b.Width-w)/2,0,w,b.Height);
-                if(glyph!=null){
-                    using(var icons=new Font("Segoe MDL2 Assets",11))
-                        TextRenderer.DrawText(g,glyph,icons,new Rectangle(bounds.X,0,23,b.Height),fg,flags|TextFormatFlags.NoPadding);
-                    bounds.X+=23;bounds.Width-=23;
-                }
-                TextRenderer.DrawText(g,text,font,bounds,fg,flags|TextFormatFlags.EndEllipsis);
+            var font=b.Font;
+            int w=Math.Min(b.Width-10,TextRenderer.MeasureText(g,text,font,Size.Empty,flags).Width+(glyph==null?0:23));
+            var bounds=new Rectangle((b.Width-w)/2,0,w,b.Height);
+            if(glyph!=null){
+                using(var icons=new Font("Segoe MDL2 Assets",11))
+                    TextRenderer.DrawText(g,glyph,icons,new Rectangle(bounds.X,0,23,b.Height),fg,flags|TextFormatFlags.NoPadding);
+                bounds.X+=23;bounds.Width-=23;
             }
+            TextRenderer.DrawText(g,text,font,bounds,fg,flags|TextFormatFlags.EndEllipsis);
             if(b.Focused && !guide){
                 using(var focus=Rounded(Rectangle.Inflate(b.ClientRectangle,-4,-4),4))
                 using(var pen=new Pen(fg){DashStyle=DashStyle.Dot})g.DrawPath(pen,focus);

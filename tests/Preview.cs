@@ -19,7 +19,7 @@ partial class MainWindow {
         listing=false;
         names=Enumerable.Range(1001,9).Select(i=>i.ToString()).ToArray();
         SelectSheets();
-        Suggest();CaptureImage("lottrace-scan-rounded");
+        Suggest();CaptureImage("lottrace-scan-chevrons");
         ResetHint();
         for(int i=0;i<names.Length;i++){
             var row=new Lot{Number=i+1,Sheet=names[i],Id=names[i],Corners=4+i%4};
@@ -32,7 +32,7 @@ partial class MainWindow {
         includeErrors.Checked=true;highlightErrors.Checked=true;
         Totals();grid.ClearSelection();Lock(false);
         CheckIdle(5000);
-        CaptureImage("lottrace-review-rounded");
+        CaptureImage("lottrace-review-chevrons");
         using(var sample=new Bitmap(connect.Width,connect.Height)){
             grid.Rows[1].Selected=true;
             foreach(int ms in new[]{5500,6000,7000}){
@@ -44,6 +44,24 @@ partial class MainWindow {
             }
         }
         Console.WriteLine("PASS row review and rendered teal / white / teal pulse");
+        using(var other=new Form{ShowInTaskbar=false,Opacity=0}){
+            other.Show();
+            other.Activate();
+            ResetHint();
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
+            int changes=0;
+            while(elapsed.ElapsedMilliseconds<9500 && changes<3){
+                Application.DoEvents();
+                if(ActiveForm==this)throw new Exception("LotTrace acquired focus");
+                if(suggested==connect && pulseOn==(changes%2==0)){
+                    if(elapsed.ElapsedMilliseconds<4900)throw new Exception("Early background hint");
+                    changes++;
+                }
+                System.Threading.Thread.Sleep(25);
+            }
+            if(changes<3)throw new Exception("Background pulse stopped");
+            Console.WriteLine("PASS real timer cycles while LotTrace is inactive");
+        }
     }
     void CaptureImage(string name){
         using(var b=new Bitmap(ClientSize.Width,ClientSize.Height)){
