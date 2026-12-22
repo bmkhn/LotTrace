@@ -21,7 +21,7 @@ The build produces a single Windows executable. No workbook or drawing is bundle
 
 ## Follow the next step
 
-After 5 seconds of inactivity in the active window, the next action button turns teal with a soft mint halo. The highlight stays still. The hint below the progress bar explains what to do. Move the mouse, click or type to dismiss it. The hint returns after another 5 seconds of inactivity and adapts to your progress.
+After 5 seconds of inactivity in the active window, the next action button turns teal. A soft mint halo pulses gently around it every 2 seconds. The hint below the progress bar explains what to do. Move the mouse, click or type to dismiss it. The hint returns after another 5 seconds of inactivity and adapts to your progress.
 
 The usual steps are **Open workbook**, **Scan & validate**, **Connect to AutoCAD** and **Start plotting**. You can connect earlier. Hints pause while LotTrace is working and leave error messages visible.
 

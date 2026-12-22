@@ -12,6 +12,10 @@ partial class MainWindow : IMessageFilter {
     bool holdMessage;
     readonly Stopwatch idle=Stopwatch.StartNew();
     const int IdleDelay=5000;
+    readonly Stopwatch glowTime=new Stopwatch();
+    static double Glow(long ms){
+        return (1-Math.Cos(2*Math.PI*(ms%2000)/2000.0))/2;
+    }
     Point lastPointer;
 
     void SyncErrorOption(){
@@ -32,7 +36,15 @@ partial class MainWindow : IMessageFilter {
             if(busy || ActiveForm!=this || !Enabled || books.DroppedDown || mode.DroppedDown ||
                batch.DroppedDown || colors.DroppedDown){ResetHint();return;}
             CheckIdle(idle.ElapsedMilliseconds);
-
+            int interval=suggested==null?100:40;
+            if(clock.Interval!=interval)clock.Interval=interval;
+            if(suggested!=null){
+                var area=Rectangle.Inflate(suggested.Bounds,7,7);
+                if(suggested.Left<324){
+                    area.Offset(0,-sidebar.Top);
+                    sidebar.Invalidate(area);
+                }else Invalidate(area);
+            }
         };
         Shown+=delegate{Application.AddMessageFilter(this);ResetHint();clock.Start();};
         Deactivate+=delegate{ResetHint();};
@@ -57,6 +69,7 @@ partial class MainWindow : IMessageFilter {
     void ResetHint(){
         idle.Restart();
         if(suggested==null)return;
+        glowTime.Reset();
         suggested.Invalidate();suggested=null;
         hint.Hide();
         Invalidate();sidebar.Invalidate();
@@ -83,6 +96,7 @@ partial class MainWindow : IMessageFilter {
     void Guide(Control target,string text){
         if(!target.Enabled)return;
         suggested=target;target.Invalidate();
+        glowTime.Restart();
         hint.Text=text;hint.Show();
         Invalidate();sidebar.Invalidate();
     }

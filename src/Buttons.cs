@@ -61,9 +61,10 @@ partial class MainWindow {
         r.Offset(0,-offset);
         var state=g.Save();
         g.SmoothingMode=SmoothingMode.AntiAlias;
+        double strength=0.45+1.55*Glow(glowTime.ElapsedMilliseconds);
         for(int i=6;i>0;i--){
             using(var path=Rounded(Rectangle.Inflate(r,i,i),7+i))
-            using(var fill=new SolidBrush(Color.FromArgb(6+(6-i)*3,18,197,137)))
+            using(var fill=new SolidBrush(Color.FromArgb((int)((6+(6-i)*3)*strength),18,197,137)))
                 g.FillPath(fill,path);
         }
         g.Restore(state);
